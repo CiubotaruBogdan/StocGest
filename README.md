@@ -1,4 +1,4 @@
-# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.0.1`)
+# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.1.0`)
 
 **StocGest** este o aplicație web complet **on-premises** (self-hosted, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare pe roluri cu aprobare conturi de către administrator, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile și management pe gestiuni.
 
@@ -59,7 +59,13 @@
    - Evidență separată pe fiecare gestiune: cantitate curentă, prag de alertă stoc minim și locație raft.
    - Operațiuni atomice cu jurnal complet de audit: **Intrare (NIR)**, **Ieșire (Bon consum)**, **Transfer între gestiuni**, **Inventar / Ajustare**.
 
-7. **Design Minimalist Pastel & Mod Night (Întunecat)**
+7. **Gestiune pe Persoană (Inventar Personal & Inventariere prin Scanare)**
+   - Evidență nominală a persoanelor/angajaților (marcă, departament, funcție, birou) și a bunurilor aflate în custodia fiecăruia.
+   - **Predare din gestiune către persoană** (cu nr. inventar/serie și nr. PV) — scade atomic stocul din gestiunea sursă și înregistrează mișcarea `OUT`.
+   - **Restituire totală/parțială în gestiune** (reintroduce atomic în stocul gestiunii) și **transfer direct între persoane**.
+   - **Inventariere rapidă pe persoană cu checklist prin scanare**: pornește o sesiune de verificare unde cititorul USB HID / Serial COM bifează direct bunurile din checklist (recunoaște atât codul de bare, cât și nr. de inventar), afișează progresul live (`%`), semnalează bunurile lipsă, plusurile, bunurile care aparțin altei persoane sau codurile neînregistrate, cu **Export CSV** și **Tipărire Fișă / Proces-Verbal de inventariere**.
+
+8. **Design Minimalist Pastel & Mod Night (Întunecat)**
    - Interfață curată, iconițe și texte simple, accente pastel pentru roluri, statusuri și alerte.
    - Comutator instant **Mod Night / Mod Zi** disponibil atât pe pagina de autentificare, cât și în bara aplicației.
 
@@ -123,13 +129,13 @@ StocGest/
 │   └── src/
 │       ├── db/                # Schema bazei de date SQLite + date inițiale
 │       ├── middleware/        # Autentificare JWT locală + control acces pe roluri
-│       ├── routes/            # API REST: auth, warehouses, globalOptions, products, stock, dashboard, settings
+│       ├── routes/            # API REST: auth, warehouses, persons, globalOptions, products, stock, dashboard, settings
 │       └── utils/             # Generator incremental coduri de bare + export CSV UTF-8 BOM
 ├── client/                    # Frontend React + Vite + TypeScript + Tailwind CSS (Pastel + Night Mode)
 │   └── src/
 │       ├── components/        # BarcodeDisplay, LabelPrintModal, ProductFormModal, StockOperationModal, Layout
 │       ├── hooks/             # useBarcodeScanner (USB HID + Serial COM), useSoundFeedback (Web Audio offline)
-│       └── pages/             # Login, Dashboard, Scanner, Gestiuni, Produse, Generator, Opțiuni, Mișcări, Admin
+│       └── pages/             # Login, Dashboard, Scanner, Gestiuni, Persoane, Produse, Generator, Opțiuni, Mișcări, Admin
 ├── docs/screenshots/          # Capturi de ecran (Mod Zi & Mod Night)
 ├── data/                      # Director persistent pentru baza de date locală stocgest.db
 ├── TUTORIAL_INSTALARE.md      # Ghid complet pas-cu-pas de instalare on-premises

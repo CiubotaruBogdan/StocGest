@@ -1,7 +1,7 @@
 @echo off
 setlocal
 echo ============================================================
-echo   StocGest On-Premises v1.0.1 - Pornire Server Local
+echo   StocGest On-Premises v1.1.0 - Pornire Server Local
 echo ============================================================
 
 where node >nul 2>nul

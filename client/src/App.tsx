@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRef } from 'react';
 import { apiFetch, ApiError } from './api/client';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -13,6 +14,7 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ScannerPage, ScanResultState } from './pages/ScannerPage';
 import { WarehousesPage } from './pages/WarehousesPage';
+import { PersonsPage, AuditScanHandler } from './pages/PersonsPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { BarcodeGeneratorPage } from './pages/BarcodeGeneratorPage';
 import { GlobalOptionsPage } from './pages/GlobalOptionsPage';
@@ -42,6 +44,12 @@ const MainApp: React.FC = () => {
     type: StockOpType;
     warehouseId?: number;
   } | null>(null);
+  const [personsModalOpen, setPersonsModalOpen] = useState(false);
+  const auditScanHandlerRef = useRef<AuditScanHandler | null>(null);
+
+  const registerAuditScanHandler = useCallback((handler: AuditScanHandler | null) => {
+    auditScanHandlerRef.current = handler;
+  }, []);
 
   const loadCoreData = useCallback(async () => {
     if (!user) return;
@@ -68,6 +76,12 @@ const MainApp: React.FC = () => {
     async (rawCode: string, source: 'hid' | 'serial' | 'manual' = 'hid') => {
       const code = rawCode.trim();
       if (!code || !user) return;
+
+      // If an active person inventory checklist is open, route scans straight into the checklist!
+      if (auditScanHandlerRef.current) {
+        await auditScanHandlerRef.current(code, source);
+        return;
+      }
 
       setActivePage('scanner');
       setScanState({ status: 'loading', code, source });
@@ -104,7 +118,7 @@ const MainApp: React.FC = () => {
 
   // Global USB HID + Web Serial listener active whenever logged in and no form modal is open
   const scannerHook = useBarcodeScanner({
-    enabled: Boolean(user) && !productModalOpen && !stockModal,
+    enabled: Boolean(user) && !productModalOpen && !stockModal && !personsModalOpen,
     onScan: (code, source) => handleBarcodeScan(code, source),
   });
 
@@ -157,7 +171,7 @@ const MainApp: React.FC = () => {
       activePage={activePage}
       onNavigate={setActivePage}
       onQuickScan={(code) => handleBarcodeScan(code, 'manual')}
-      scannerActive={Boolean(user) && !productModalOpen && !stockModal}
+      scannerActive={Boolean(user) && !productModalOpen && !stockModal && !personsModalOpen}
     >
       {activePage === 'dashboard' && (
         <DashboardPage
@@ -194,6 +208,23 @@ const MainApp: React.FC = () => {
           onOpenStockOp={(p, type, whId) =>
             setStockModal({ product: p, type, warehouseId: whId })
           }
+        />
+      )}
+
+      {activePage === 'persons' && (
+        <PersonsPage
+          warehouses={warehouses}
+          products={products}
+          onRefreshCore={loadCoreData}
+          soundEnabled={soundEnabled}
+          onToggleSound={() => setSoundEnabled((v) => !v)}
+          serialConnected={scannerHook.serialConnected}
+          serialError={scannerHook.serialError}
+          webSerialSupported={scannerHook.webSerialSupported}
+          onConnectSerial={(baud) => scannerHook.connectSerial(baud)}
+          onDisconnectSerial={() => scannerHook.disconnectSerial()}
+          registerAuditScanHandler={registerAuditScanHandler}
+          onModalStateChange={setPersonsModalOpen}
         />
       )}
 

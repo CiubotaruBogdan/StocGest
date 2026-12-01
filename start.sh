@@ -2,7 +2,7 @@
 set -e
 
 echo "============================================================"
-echo "  StocGest On-Premises v1.0.1 — Pornire Server Local"
+echo "  StocGest On-Premises v1.1.0 — Pornire Server Local"
 echo "============================================================"
 
 if ! command -v node >/dev/null 2>&1; then

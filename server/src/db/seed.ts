@@ -69,11 +69,10 @@ export function seedInitialData(): void {
   if (!config.seedDemoData) return;
 
   const warehouseCount = (db.prepare('SELECT COUNT(*) as c FROM warehouses').get() as { c: number }).c;
-  if (warehouseCount > 0) return;
-
   const adminUser = db.prepare("SELECT id FROM users WHERE username = 'admin'").get() as { id: number } | undefined;
   const adminId = adminUser?.id ?? 1;
 
+  if (warehouseCount === 0) {
   const tx = db.transaction(() => {
     // 1. Gestiuni instituționale
     const insertWarehouse = db.prepare(`
@@ -408,4 +407,83 @@ export function seedInitialData(): void {
   });
 
   tx();
+  }
+
+  // 4. Persoane și bunuri demonstrative în gestiune personală (inventar pe persoană)
+  const personCount = (db.prepare('SELECT COUNT(*) as c FROM persons').get() as { c: number }).c;
+  if (personCount === 0) {
+    const pLaptop = db.prepare("SELECT id FROM products WHERE sku = 'IT-LTP-15'").get() as { id: number } | undefined;
+    const pHartie = db.prepare("SELECT id FROM products WHERE sku = 'PAP-A4-80'").get() as { id: number } | undefined;
+    const pBib = db.prepare("SELECT id FROM products WHERE sku = 'PAP-BIB-75'").get() as { id: number } | undefined;
+    const pSting = db.prepare("SELECT id FROM products WHERE sku = 'PSI-STG-P6'").get() as { id: number } | undefined;
+    const pToner = db.prepare("SELECT id FROM products WHERE sku = 'IT-TNR-59A'").get() as { id: number } | undefined;
+
+    const wIT = db.prepare("SELECT id FROM warehouses WHERE code = 'G-02'").get() as { id: number } | undefined;
+    const wBirotica = db.prepare("SELECT id FROM warehouses WHERE code = 'G-03'").get() as { id: number } | undefined;
+    const wTehnic = db.prepare("SELECT id FROM warehouses WHERE code = 'G-04'").get() as { id: number } | undefined;
+
+    const txPersons = db.transaction(() => {
+      const insertPerson = db.prepare(`
+        INSERT INTO persons (employee_code, full_name, department, job_title, room_location, phone, email, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insertAssign = db.prepare(`
+        INSERT INTO person_assignments (person_id, product_id, warehouse_id, quantity, inventory_number, condition_status, document_no, notes, status, assigned_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+      `);
+
+      const per1 = insertPerson.run(
+        'ANG-001',
+        'Andrei Popescu',
+        'Serviciul Aprovizionare & Gestiune',
+        'Șef Serviciu / Gestionar',
+        'Corp A — Parter, Cam. P08',
+        '021-310-1101',
+        'andrei.popescu@institutie.local',
+        'Responsabil inventar logistic și recepții'
+      ).lastInsertRowid as number;
+
+      const per2 = insertPerson.run(
+        'ANG-002',
+        'Elena Dumitrescu',
+        'Secretariat General',
+        'Consilier Principal',
+        'Corp A — Etaj 1, Cam. 102',
+        '021-310-1102',
+        'elena.dumitrescu@institutie.local',
+        'Dotare birou secretariat și arhivare'
+      ).lastInsertRowid as number;
+
+      const per3 = insertPerson.run(
+        'ANG-003',
+        'Mihai Georgescu',
+        'Serviciul IT & Digitalizare',
+        'Inginer Sistem',
+        'Corp B — Etaj 1, Cam. 108',
+        '021-310-1108',
+        'mihai.georgescu@institutie.local',
+        'Echipamente administrare infrastructură'
+      ).lastInsertRowid as number;
+
+      if (pLaptop && wIT) {
+        insertAssign.run(per1, pLaptop.id, wIT.id, 1, 'INV-IT-001', 'Nou', 'PV-2026-001', 'Laptop serviciu cu încărcător și geantă', adminId);
+        insertAssign.run(per3, pLaptop.id, wIT.id, 1, 'INV-IT-002', 'Bună', 'PV-2026-003', 'Stație mobilă administrare servere', adminId);
+      }
+      if (pSting && wTehnic) {
+        insertAssign.run(per1, pSting.id, wTehnic.id, 1, 'INV-PSI-014', 'Nou', 'PV-2026-001', 'Dotare PSI birou P08', adminId);
+      }
+      if (pBib && wBirotica) {
+        insertAssign.run(per1, pBib.id, wBirotica.id, 2, '', 'Nou', 'PV-2026-001', 'Dosare inventar anual', adminId);
+        insertAssign.run(per2, pBib.id, wBirotica.id, 3, '', 'Nou', 'PV-2026-002', 'Arhivare corespondență secretariat', adminId);
+      }
+      if (pHartie && wBirotica) {
+        insertAssign.run(per2, pHartie.id, wBirotica.id, 2, '', 'Nou', 'PV-2026-002', 'Consum curent registratură', adminId);
+      }
+      if (pToner && wIT) {
+        insertAssign.run(per2, pToner.id, wIT.id, 1, '', 'Nou', 'PV-2026-002', 'Rezervă imprimantă Secretariat', adminId);
+        insertAssign.run(per3, pToner.id, wIT.id, 1, '', 'Nou', 'PV-2026-003', 'Testare imprimante rețea', adminId);
+      }
+    });
+    txPersons();
+  }
 }

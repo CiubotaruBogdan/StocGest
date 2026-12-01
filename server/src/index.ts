@@ -14,6 +14,7 @@ import productRoutes from './routes/products';
 import stockRoutes from './routes/stock';
 import dashboardRoutes from './routes/dashboard';
 import settingsRoutes from './routes/settings';
+import personsRoutes from './routes/persons';
 
 // Initialize SQLite schema & seed institutional defaults
 initDatabase();
@@ -38,7 +39,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
     service: 'stocgest-onprem',
-    version: '1.0.1',
+    version: '1.1.0',
     timestamp: new Date().toISOString(),
   });
 });
@@ -51,6 +52,7 @@ app.use('/api/products', productRoutes);
 app.use('/api/stock', stockRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/persons', personsRoutes);
 
 // Serve built React SPA for complete single-port on-premises deployment
 if (fs.existsSync(config.clientDistDir)) {

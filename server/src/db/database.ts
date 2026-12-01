@@ -136,6 +136,67 @@ export function initDatabase(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS persons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_code TEXT UNIQUE COLLATE NOCASE,
+      full_name TEXT NOT NULL,
+      department TEXT NOT NULL DEFAULT '',
+      job_title TEXT NOT NULL DEFAULT '',
+      room_location TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS person_assignments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+      quantity REAL NOT NULL CHECK (quantity > 0),
+      inventory_number TEXT NOT NULL DEFAULT '',
+      condition_status TEXT NOT NULL DEFAULT 'Bună',
+      document_no TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'returned')),
+      assigned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+      returned_at TEXT,
+      returned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      return_warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      return_notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS person_audits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed', 'cancelled')),
+      started_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      started_at TEXT NOT NULL DEFAULT (datetime('now')),
+      completed_at TEXT,
+      notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS person_audit_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      audit_id INTEGER NOT NULL REFERENCES person_audits(id) ON DELETE CASCADE,
+      assignment_id INTEGER REFERENCES person_assignments(id) ON DELETE SET NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      barcode TEXT NOT NULL,
+      product_name TEXT NOT NULL,
+      unit TEXT NOT NULL DEFAULT 'buc',
+      warehouse_name TEXT NOT NULL DEFAULT '',
+      inventory_number TEXT NOT NULL DEFAULT '',
+      expected_qty REAL NOT NULL DEFAULT 0,
+      scanned_qty REAL NOT NULL DEFAULT 0,
+      item_type TEXT NOT NULL DEFAULT 'expected' CHECK (item_type IN ('expected', 'unexpected', 'unknown')),
+      notes TEXT NOT NULL DEFAULT '',
+      last_scanned_at TEXT
+    );
+
     CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
     CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
     CREATE INDEX IF NOT EXISTS idx_stock_levels_warehouse ON stock_levels(warehouse_id);
@@ -144,6 +205,10 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_movements_product ON stock_movements(product_id);
     CREATE INDEX IF NOT EXISTS idx_scan_logs_created ON scan_logs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+    CREATE INDEX IF NOT EXISTS idx_person_assignments_person ON person_assignments(person_id, status);
+    CREATE INDEX IF NOT EXISTS idx_person_assignments_product ON person_assignments(product_id);
+    CREATE INDEX IF NOT EXISTS idx_person_audits_person ON person_audits(person_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_person_audit_items_audit ON person_audit_items(audit_id);
   `);
 
   const defaultSettings: Record<string, string> = {

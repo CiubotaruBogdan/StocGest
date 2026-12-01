@@ -4,6 +4,7 @@ import {
   ScanBarcode,
   Package,
   Warehouse,
+  Users,
   Barcode,
   SlidersHorizontal,
   History,
@@ -69,6 +70,13 @@ export const Layout: React.FC<LayoutProps> = ({
       visible: true,
     },
     {
+      id: 'persons',
+      label: 'Gestiune pe persoană',
+      icon: <Users className="w-4 h-4" strokeWidth={1.75} />,
+      accent: 'bg-teal-100/90 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300',
+      visible: true,
+    },
+    {
       id: 'products',
       label: 'Catalog produse',
       icon: <Package className="w-4 h-4" strokeWidth={1.75} />,
@@ -131,7 +139,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            On-Premises v1.0.1
+            On-Premises v1.1.0
           </div>
         </div>
       </div>

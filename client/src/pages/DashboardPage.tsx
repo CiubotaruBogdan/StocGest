@@ -10,6 +10,7 @@ import {
   ArrowLeftRight,
   ClipboardCheck,
   UserCheck,
+  Users,
   Plus,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
@@ -25,6 +26,8 @@ interface DashboardData {
     lowStockCount: number;
     todayMovements: number;
     pendingUsersCount: number;
+    totalPersons?: number;
+    assignedUnits?: number;
   };
   lowStockItems: Array<{
     id: number;
@@ -133,6 +136,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate, onOpen
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={() => onNavigate('scanner')} className="btn-pastel-mint">
             <ScanBarcode className="w-4 h-4" /> Deschide scanner
+          </button>
+          <button onClick={() => onNavigate('persons')} className="btn-pastel-lavender">
+            <Users className="w-4 h-4" /> Inventar pe persoană
           </button>
           {canManageStock && (
             <button onClick={onOpenNewProduct} className="btn-primary">

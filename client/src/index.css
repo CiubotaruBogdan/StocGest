@@ -72,10 +72,13 @@
     visibility: hidden !important;
   }
   #print-labels-area,
-  #print-labels-area * {
+  #print-labels-area *,
+  #print-person-area,
+  #print-person-area * {
     visibility: visible !important;
   }
-  #print-labels-area {
+  #print-labels-area,
+  #print-person-area {
     position: fixed !important;
     inset: 0 !important;
     background: #ffffff !important;

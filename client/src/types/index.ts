@@ -132,11 +132,120 @@ export interface ScanLog {
   created_at: string;
 }
 
+export interface Person {
+  id: number;
+  employee_code: string | null;
+  full_name: string;
+  department: string;
+  job_title: string;
+  room_location: string;
+  phone: string;
+  email: string;
+  notes: string;
+  is_active: number | boolean;
+  active_assignments_count?: number;
+  active_units?: number;
+  active_value?: number;
+  active_audit_id?: number | null;
+  last_audit_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PersonAssignment {
+  id: number;
+  person_id: number;
+  product_id: number;
+  warehouse_id: number;
+  quantity: number;
+  inventory_number: string;
+  condition_status: string;
+  document_no: string;
+  notes: string;
+  status: 'active' | 'returned';
+  assigned_at: string;
+  assigned_by_name?: string | null;
+  returned_at?: string | null;
+  returned_by_name?: string | null;
+  return_warehouse_id?: number | null;
+  return_warehouse_code?: string | null;
+  return_warehouse_name?: string | null;
+  return_notes?: string;
+  product_name: string;
+  product_barcode: string;
+  barcode_format: BarcodeFormat;
+  product_sku?: string | null;
+  product_unit: string;
+  unit_price: number;
+  currency: string;
+  warehouse_code: string;
+  warehouse_name: string;
+}
+
+export interface PersonAuditItem {
+  id: number;
+  audit_id: number;
+  assignment_id: number | null;
+  product_id: number | null;
+  barcode: string;
+  product_name: string;
+  unit: string;
+  warehouse_name: string;
+  inventory_number: string;
+  expected_qty: number;
+  scanned_qty: number;
+  item_type: 'expected' | 'unexpected' | 'unknown';
+  check_status: 'pending' | 'partial' | 'matched' | 'over' | 'unexpected' | 'unknown';
+  notes: string;
+  last_scanned_at: string | null;
+}
+
+export interface PersonAuditSummary {
+  expected_lines: number;
+  expected_units: number;
+  verified_units: number;
+  matched_lines: number;
+  partial_lines: number;
+  missing_lines: number;
+  over_lines: number;
+  unexpected_lines: number;
+  unknown_lines: number;
+  progress_pct: number;
+}
+
+export interface PersonAudit {
+  id: number;
+  person_id: number;
+  person_name?: string;
+  person_code?: string | null;
+  person_department?: string;
+  status: 'in_progress' | 'completed' | 'cancelled';
+  started_by_name?: string | null;
+  started_at: string;
+  completed_at: string | null;
+  notes: string;
+  items: PersonAuditItem[];
+  summary: PersonAuditSummary;
+}
+
+export interface PersonAuditHistoryItem {
+  id: number;
+  status: 'in_progress' | 'completed' | 'cancelled';
+  started_at: string;
+  completed_at: string | null;
+  notes: string;
+  started_by_name?: string | null;
+  expected_lines: number;
+  verified_lines: number;
+  extra_lines: number;
+}
+
 export type AppPage =
   | 'dashboard'
   | 'scanner'
   | 'products'
   | 'warehouses'
+  | 'persons'
   | 'barcodes'
   | 'options'
   | 'movements'

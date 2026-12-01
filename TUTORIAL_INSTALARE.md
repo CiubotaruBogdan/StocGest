@@ -1,4 +1,4 @@
-# Tutorial Complet de Instalare On-Premises — StocGest (`v1.0.1`)
+# Tutorial Complet de Instalare On-Premises — StocGest (`v1.1.0`)
 
 Acest ghid descrie pas cu pas instalarea, configurarea, securizarea și operarea platformei **StocGest** pe un server intern sau un calculator din rețeaua locală (LAN / intranet) a instituției, fără dependențe de cloud sau servicii externe.
 
@@ -88,7 +88,7 @@ curl http://localhost:3000/api/health
 
 Răspuns așteptat:
 ```json
-{"status":"ok","service":"stocgest-onprem","version":"1.0.1","timestamp":"..."}
+{"status":"ok","service":"stocgest-onprem","version":"1.1.0","timestamp":"..."}
 ```
 
 ### Comenzi utile Docker
@@ -333,6 +333,7 @@ Funcționează **plug-and-play** cu orice cititor (Honeywell, Zebra, Datalogic, 
 3. Deschideți **StocGest → Scanner cod bare** (sau orice altă pagină din aplicație, cu modul de ascultare globală activ) și scanați eticheta:
    - **Produs existent** → bip de confirmare + afișare fișă completă produs & stoc pe gestiuni.
    - **Produs neînregistrat** → bip de eroare + alertă roșie clară + buton pentru înregistrare rapidă cu acel cod.
+4. **Inventariere pe persoană cu checklist**: din meniul **Gestiune pe persoană**, selectați angajatul și apăsați **Pornește inventariere (Scanare)**. Cât timp sesiunea este activă, fiecare scanare cu cititorul bifează direct produsul în checklist-ul persoanei (pe cod de bare sau nr. de inventar) și semnalează instant lipsurile, plusurile ori bunurile care figurează la altă persoană.
 
 ### B. Cititor Serial / USB-VCP (Port COM)
 

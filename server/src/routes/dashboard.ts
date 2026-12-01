@@ -77,6 +77,15 @@ router.get('/', authenticate, (req: Request, res: Response) => {
       ? (db.prepare("SELECT COUNT(*) as c FROM users WHERE status = 'pending'").get() as { c: number }).c
       : 0;
 
+  const totalPersons = (
+    db.prepare('SELECT COUNT(*) as c FROM persons WHERE is_active = 1').get() as { c: number }
+  ).c;
+  const assignedUnits = (
+    db
+      .prepare("SELECT COALESCE(SUM(quantity), 0) as total FROM person_assignments WHERE status = 'active'")
+      .get() as { total: number }
+  ).total;
+
   res.json({
     kpis: {
       totalProducts,
@@ -86,6 +95,8 @@ router.get('/', authenticate, (req: Request, res: Response) => {
       lowStockCount: lowStockItems.length,
       todayMovements,
       pendingUsersCount,
+      totalPersons,
+      assignedUnits,
     },
     lowStockItems,
     warehouseBreakdown,
