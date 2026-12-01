@@ -1,0 +1,188 @@
+import Database from 'better-sqlite3';
+import path from 'path';
+import fs from 'fs';
+import { config } from '../config';
+
+const dbDir = path.dirname(config.dbPath);
+if (!fs.existsSync(dbDir)) {
+  fs.mkdirSync(dbDir, { recursive: true });
+}
+
+export const db = new Database(config.dbPath);
+
+// Configure SQLite for durable, concurrent on-premises institutional use
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+db.pragma('busy_timeout = 5000');
+
+export function initDatabase(): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      full_name TEXT NOT NULL,
+      department TEXT NOT NULL DEFAULT '',
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'utilizator' CHECK (role IN ('administrator', 'gestionar', 'utilizator')),
+      requested_role TEXT NOT NULL DEFAULT 'utilizator' CHECK (requested_role IN ('administrator', 'gestionar', 'utilizator')),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
+      rejection_reason TEXT NOT NULL DEFAULT '',
+      approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      approved_at TEXT,
+      last_login_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS institution_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS warehouses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      location TEXT NOT NULL DEFAULT '',
+      manager_name TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS global_options (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      field_type TEXT NOT NULL CHECK (field_type IN ('text', 'number', 'select', 'boolean', 'date')),
+      options_json TEXT NOT NULL DEFAULT '[]',
+      unit TEXT NOT NULL DEFAULT '',
+      default_value TEXT NOT NULL DEFAULT '',
+      is_required INTEGER NOT NULL DEFAULT 0,
+      show_in_table INTEGER NOT NULL DEFAULT 1,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      barcode TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      barcode_format TEXT NOT NULL DEFAULT 'CODE128' CHECK (barcode_format IN ('CODE128', 'EAN13', 'CODE39', 'QR')),
+      sku TEXT UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      unit TEXT NOT NULL DEFAULT 'buc',
+      unit_price REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'RON',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS product_global_option_values (
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      option_id INTEGER NOT NULL REFERENCES global_options(id) ON DELETE CASCADE,
+      value TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (product_id, option_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS product_custom_options (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      option_key TEXT NOT NULL,
+      option_value TEXT NOT NULL,
+      option_unit TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS stock_levels (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+      quantity REAL NOT NULL DEFAULT 0,
+      min_quantity REAL NOT NULL DEFAULT 0,
+      shelf_location TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (product_id, warehouse_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS stock_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      movement_type TEXT NOT NULL CHECK (movement_type IN ('IN', 'OUT', 'TRANSFER', 'ADJUST')),
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      from_warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      to_warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      quantity REAL NOT NULL,
+      previous_quantity REAL,
+      new_quantity REAL,
+      unit_price REAL NOT NULL DEFAULT 0,
+      document_no TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS scan_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      scanned_code TEXT NOT NULL,
+      found INTEGER NOT NULL DEFAULT 0,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      source TEXT NOT NULL DEFAULT 'hid',
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
+    CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
+    CREATE INDEX IF NOT EXISTS idx_stock_levels_warehouse ON stock_levels(warehouse_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_levels_product ON stock_levels(product_id);
+    CREATE INDEX IF NOT EXISTS idx_movements_created ON stock_movements(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_movements_product ON stock_movements(product_id);
+    CREATE INDEX IF NOT EXISTS idx_scan_logs_created ON scan_logs(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+  `);
+
+  const defaultSettings: Record<string, string> = {
+    institution_name: 'Instituție Publică — Sistem Gestiune Stocuri',
+    institution_cui: 'RO12345678',
+    institution_address: 'Str. Administrației nr. 1, Sector 1, București',
+    barcode_default_format: 'CODE128',
+    barcode_prefix: 'INST',
+    ean13_prefix: '200',
+    barcode_next_sequence: '1',
+    allow_negative_stock: 'false',
+    allow_self_registration: 'true',
+  };
+
+  const insertSetting = db.prepare(
+    'INSERT OR IGNORE INTO institution_settings (key, value) VALUES (?, ?)'
+  );
+  const tx = db.transaction(() => {
+    for (const [key, value] of Object.entries(defaultSettings)) {
+      insertSetting.run(key, value);
+    }
+  });
+  tx();
+}
+
+export function getSetting(key: string, fallback = ''): string {
+  const row = db
+    .prepare('SELECT value FROM institution_settings WHERE key = ?')
+    .get(key) as { value: string } | undefined;
+  return row ? row.value : fallback;
+}
+
+export function getAllSettings(): Record<string, string> {
+  const rows = db
+    .prepare('SELECT key, value FROM institution_settings')
+    .all() as { key: string; value: string }[];
+  const result: Record<string, string> = {};
+  for (const r of rows) {
+    result[r.key] = r.value;
+  }
+  return result;
+}

@@ -1,0 +1,537 @@
+import React, { useState } from 'react';
+import { X, Wand2, Plus, Trash2, Sparkles, SlidersHorizontal, Warehouse as WarehouseIcon } from 'lucide-react';
+import { apiFetch } from '../api/client';
+import { BarcodeFormat, GlobalOption, Product, ProductCustomOption, Warehouse } from '../types';
+import { BarcodeDisplay } from './BarcodeDisplay';
+
+interface ProductFormModalProps {
+  product?: Product | null;
+  prefillBarcode?: string;
+  globalOptions: GlobalOption[];
+  warehouses: Warehouse[];
+  defaultBarcodeFormat?: BarcodeFormat;
+  onClose: () => void;
+  onSaved: (product: Product) => void;
+}
+
+interface InitialStockRow {
+  warehouse_id: number;
+  quantity: string;
+  min_quantity: string;
+  shelf_location: string;
+}
+
+export const ProductFormModal: React.FC<ProductFormModalProps> = ({
+  product,
+  prefillBarcode,
+  globalOptions,
+  warehouses,
+  defaultBarcodeFormat = 'CODE128',
+  onClose,
+  onSaved,
+}) => {
+  const isEdit = Boolean(product);
+
+  const [name, setName] = useState(product?.name || '');
+  const [barcode, setBarcode] = useState(product?.barcode || prefillBarcode || '');
+  const [barcodeFormat, setBarcodeFormat] = useState<BarcodeFormat>(
+    product?.barcode_format || defaultBarcodeFormat
+  );
+  const [sku, setSku] = useState(product?.sku || '');
+  const [unit, setUnit] = useState(product?.unit || 'buc');
+  const [unitPrice, setUnitPrice] = useState(String(product?.unit_price ?? 0));
+  const [description, setDescription] = useState(product?.description || '');
+
+  // Global option values initialized from product or option defaults
+  const [globalValues, setGlobalValues] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const opt of globalOptions) {
+      map[String(opt.id)] = product?.global_option_values?.[String(opt.id)] ?? opt.default_value ?? '';
+    }
+    return map;
+  });
+
+  // Per-product custom options
+  const [customOptions, setCustomOptions] = useState<ProductCustomOption[]>(
+    product?.custom_options?.length ? product.custom_options : []
+  );
+
+  // Initial stock allocation (for new product creation)
+  const [initialStocks, setInitialStocks] = useState<InitialStockRow[]>(() =>
+    !isEdit && warehouses.length > 0
+      ? [{ warehouse_id: warehouses[0].id, quantity: '0', min_quantity: '0', shelf_location: '' }]
+      : []
+  );
+
+  const [generating, setGenerating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleGenerateBarcode = async () => {
+    setGenerating(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ barcode: string; format: BarcodeFormat }>(
+        '/api/products/generate-barcode',
+        {
+          method: 'POST',
+          body: JSON.stringify({ format: barcodeFormat }),
+        }
+      );
+      setBarcode(res.barcode);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Eroare la generarea codului.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const addCustomOption = () => {
+    setCustomOptions((prev) => [...prev, { option_key: '', option_value: '', option_unit: '' }]);
+  };
+
+  const updateCustomOption = (index: number, field: keyof ProductCustomOption, val: string) => {
+    setCustomOptions((prev) => prev.map((item, i) => (i === index ? { ...item, [field]: val } : item)));
+  };
+
+  const removeCustomOption = (index: number) => {
+    setCustomOptions((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const addInitialStockRow = () => {
+    const usedIds = new Set(initialStocks.map((r) => r.warehouse_id));
+    const available = warehouses.find((w) => !usedIds.has(w.id));
+    if (!available) return;
+    setInitialStocks((prev) => [
+      ...prev,
+      { warehouse_id: available.id, quantity: '0', min_quantity: '0', shelf_location: '' },
+    ]);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!name.trim()) {
+      setError('Introduceți denumirea produsului.');
+      return;
+    }
+    if (!barcode.trim()) {
+      setError('Introduceți sau generați un cod de bare.');
+      return;
+    }
+
+    const cleanedCustom = customOptions
+      .filter((c) => c.option_key.trim() !== '')
+      .map((c) => ({
+        option_key: c.option_key.trim(),
+        option_value: c.option_value.trim(),
+        option_unit: c.option_unit.trim(),
+      }));
+
+    const payload: Record<string, unknown> = {
+      name: name.trim(),
+      barcode: barcode.trim(),
+      barcode_format: barcodeFormat,
+      sku: sku.trim() || null,
+      unit: unit.trim() || 'buc',
+      unit_price: Math.max(0, Number(unitPrice) || 0),
+      description: description.trim(),
+      global_option_values: globalValues,
+      custom_options: cleanedCustom,
+    };
+
+    if (!isEdit) {
+      payload.initial_stocks = initialStocks.map((s) => ({
+        warehouse_id: Number(s.warehouse_id),
+        quantity: Math.max(0, Number(s.quantity) || 0),
+        min_quantity: Math.max(0, Number(s.min_quantity) || 0),
+        shelf_location: s.shelf_location.trim(),
+      }));
+    }
+
+    setSaving(true);
+    try {
+      const res = await apiFetch<{ product: Product }>(
+        isEdit ? `/api/products/${product!.id}` : '/api/products',
+        {
+          method: isEdit ? 'PUT' : 'POST',
+          body: JSON.stringify(payload),
+        }
+      );
+      onSaved(res.product);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Eroare la salvarea produsului.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="card w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/80 dark:border-night-border">
+          <div>
+            <h3 className="text-base font-semibold">
+              {isEdit ? 'Editare produs' : 'Adăugare produs nou'}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Configurează codul de bare, opțiunile generale și caracteristicile custom.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-6">
+          {error && (
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+              {error}
+            </div>
+          )}
+
+          {/* 1. Date de bază & Cod de bare */}
+          <div className="space-y-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Informații produs & Cod de bare
+            </h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium mb-1.5">Denumire produs *</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="ex. Hârtie Copier A4 80g/mp"
+                  className="input-field"
+                  required
+                />
+              </div>
+
+              <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium mb-1.5">Format cod</label>
+                  <select
+                    value={barcodeFormat}
+                    onChange={(e) => setBarcodeFormat(e.target.value as BarcodeFormat)}
+                    className="input-field"
+                  >
+                    <option value="CODE128">CODE 128</option>
+                    <option value="EAN13">EAN-13</option>
+                    <option value="CODE39">CODE 39</option>
+                    <option value="QR">QR Code</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-6">
+                  <label className="block text-xs font-medium mb-1.5">Cod de bare *</label>
+                  <input
+                    type="text"
+                    value={barcode}
+                    onChange={(e) => setBarcode(e.target.value)}
+                    placeholder="Scanați sau generați cod..."
+                    className="input-field font-mono"
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <button
+                    type="button"
+                    onClick={handleGenerateBarcode}
+                    disabled={generating}
+                    className="btn-pastel-lavender w-full py-2"
+                  >
+                    <Wand2 className="w-4 h-4" />
+                    {generating ? 'Generez...' : 'Generează'}
+                  </button>
+                </div>
+              </div>
+
+              {barcode.trim() && (
+                <div className="md:col-span-2 flex justify-center py-2 bg-slate-50/70 dark:bg-night-surface rounded-xl border border-slate-200/70 dark:border-night-border">
+                  <BarcodeDisplay value={barcode} format={barcodeFormat} compact />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium mb-1.5">SKU / Cod intern (opțional)</label>
+                <input
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  placeholder="ex. PAP-A4-80"
+                  className="input-field font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1.5">Unitate măsură</label>
+                  <input
+                    type="text"
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value)}
+                    placeholder="buc, top, set..."
+                    className="input-field"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1.5">Preț unitar (RON)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={unitPrice}
+                    onChange={(e) => setUnitPrice(e.target.value)}
+                    className="input-field font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium mb-1.5">Descriere</label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Detalii suplimentare despre produs..."
+                  className="input-field"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Opțiuni Generale Customizabile */}
+          {globalOptions.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-slate-200/70 dark:border-night-border">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-lg bg-sky-100/80 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                </span>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Opțiuni generale configurabile
+                </h4>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {globalOptions.map((opt) => {
+                  const val = globalValues[String(opt.id)] ?? '';
+                  return (
+                    <div key={opt.id}>
+                      <label className="block text-xs font-medium mb-1.5">
+                        {opt.name}
+                        {opt.unit && <span className="text-slate-400 ml-1">({opt.unit})</span>}
+                        {opt.is_required && <span className="text-rose-500 ml-1">*</span>}
+                      </label>
+                      {opt.field_type === 'select' ? (
+                        <select
+                          value={val}
+                          required={opt.is_required}
+                          onChange={(e) =>
+                            setGlobalValues((prev) => ({ ...prev, [String(opt.id)]: e.target.value }))
+                          }
+                          className="input-field"
+                        >
+                          <option value="">— Selectează —</option>
+                          {opt.options.map((choice) => (
+                            <option key={choice} value={choice}>
+                              {choice}
+                            </option>
+                          ))}
+                        </select>
+                      ) : opt.field_type === 'boolean' ? (
+                        <label className="flex items-center gap-2.5 py-2 px-3 rounded-xl border border-slate-200 dark:border-night-border bg-slate-50/50 dark:bg-night-surface cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={val === 'true'}
+                            onChange={(e) =>
+                              setGlobalValues((prev) => ({
+                                ...prev,
+                                [String(opt.id)]: e.target.checked ? 'true' : 'false',
+                              }))
+                            }
+                            className="rounded"
+                          />
+                          <span className="text-sm">{val === 'true' ? 'Da' : 'Nu'}</span>
+                        </label>
+                      ) : (
+                        <input
+                          type={opt.field_type === 'number' ? 'number' : opt.field_type === 'date' ? 'date' : 'text'}
+                          value={val}
+                          required={opt.is_required}
+                          onChange={(e) =>
+                            setGlobalValues((prev) => ({ ...prev, [String(opt.id)]: e.target.value }))
+                          }
+                          className="input-field"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 3. Opțiuni Custom / Produs */}
+          <div className="space-y-3 pt-4 border-t border-slate-200/70 dark:border-night-border">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-lg bg-violet-100/80 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </span>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Opțiuni custom specifice produsului
+                </h4>
+              </div>
+              <button type="button" onClick={addCustomOption} className="btn-pastel-lavender text-xs py-1 px-2.5">
+                <Plus className="w-3.5 h-3.5" /> Adaugă opțiune custom
+              </button>
+            </div>
+
+            {customOptions.length === 0 ? (
+              <p className="text-xs text-slate-400 dark:text-slate-500 italic">
+                Nicio opțiune custom adăugată (ex: Memorie RAM, Serie, Gramaj, Culoare).
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {customOptions.map((c, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                    <input
+                      type="text"
+                      placeholder="Proprietate (ex. Gramaj)"
+                      value={c.option_key}
+                      onChange={(e) => updateCustomOption(idx, 'option_key', e.target.value)}
+                      className="input-field col-span-4 text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Valoare (ex. 80)"
+                      value={c.option_value}
+                      onChange={(e) => updateCustomOption(idx, 'option_value', e.target.value)}
+                      className="input-field col-span-5 text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Unit. (opț.)"
+                      value={c.option_unit}
+                      onChange={(e) => updateCustomOption(idx, 'option_unit', e.target.value)}
+                      className="input-field col-span-2 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeCustomOption(idx)}
+                      className="col-span-1 p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex justify-center"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 4. Stoc inițial pe gestiuni (doar la creare produs) */}
+          {!isEdit && warehouses.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-slate-200/70 dark:border-night-border">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="p-1.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                    <WarehouseIcon className="w-3.5 h-3.5" />
+                  </span>
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Alocare inițială pe gestiuni
+                  </h4>
+                </div>
+                {initialStocks.length < warehouses.length && (
+                  <button type="button" onClick={addInitialStockRow} className="btn-pastel-mint text-xs py-1 px-2.5">
+                    <Plus className="w-3.5 h-3.5" /> Încă o gestiune
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {initialStocks.map((row, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                    <select
+                      value={row.warehouse_id}
+                      onChange={(e) =>
+                        setInitialStocks((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, warehouse_id: Number(e.target.value) } : r))
+                        )
+                      }
+                      className="input-field col-span-4 text-xs"
+                    >
+                      {warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.code} — {w.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="Cantitate"
+                      value={row.quantity}
+                      onChange={(e) =>
+                        setInitialStocks((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r))
+                        )
+                      }
+                      className="input-field col-span-2 text-xs font-mono"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="Stoc minim"
+                      value={row.min_quantity}
+                      onChange={(e) =>
+                        setInitialStocks((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, min_quantity: e.target.value } : r))
+                        )
+                      }
+                      className="input-field col-span-2 text-xs font-mono"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Raft / Locație"
+                      value={row.shelf_location}
+                      onChange={(e) =>
+                        setInitialStocks((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, shelf_location: e.target.value } : r))
+                        )
+                      }
+                      className="input-field col-span-3 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setInitialStocks((prev) => prev.filter((_, i) => i !== idx))}
+                      className="col-span-1 p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex justify-center"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200/70 dark:border-night-border">
+            <button type="button" onClick={onClose} className="btn-soft">
+              Anulează
+            </button>
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Se salvează...' : isEdit ? 'Salvează modificările' : 'Salvează produs'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

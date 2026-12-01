@@ -1,0 +1,12 @@
+node_modules/
+server/node_modules/
+client/node_modules/
+server/dist/
+client/dist/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/.jwt_secret
+.env
+*.log
+.DS_Store

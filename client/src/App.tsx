@@ -1,0 +1,284 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiFetch, ApiError } from './api/client';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { useBarcodeScanner } from './hooks/useBarcodeScanner';
+import { useSoundFeedback } from './hooks/useSoundFeedback';
+import { AppPage, BarcodeFormat, GlobalOption, Product, Warehouse } from './types';
+import { Layout } from './components/Layout';
+import { ProductFormModal } from './components/ProductFormModal';
+import { StockOperationModal, StockOpType } from './components/StockOperationModal';
+import { LabelPrintModal } from './components/LabelPrintModal';
+import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ScannerPage, ScanResultState } from './pages/ScannerPage';
+import { WarehousesPage } from './pages/WarehousesPage';
+import { ProductsPage } from './pages/ProductsPage';
+import { BarcodeGeneratorPage } from './pages/BarcodeGeneratorPage';
+import { GlobalOptionsPage } from './pages/GlobalOptionsPage';
+import { MovementsPage } from './pages/MovementsPage';
+import { AdminPage } from './pages/AdminPage';
+
+const MainApp: React.FC = () => {
+  const { user, loading, settings } = useAuth();
+  const { playSuccess, playError } = useSoundFeedback();
+
+  const [activePage, setActivePage] = useState<AppPage>('dashboard');
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [globalOptions, setGlobalOptions] = useState<GlobalOption[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  // Global scanner result state
+  const [scanState, setScanState] = useState<ScanResultState>({ status: 'idle', code: '' });
+
+  // Modals
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [prefillBarcode, setPrefillBarcode] = useState<string | undefined>(undefined);
+  const [printProduct, setPrintProduct] = useState<Product | null>(null);
+  const [stockModal, setStockModal] = useState<{
+    product: Product;
+    type: StockOpType;
+    warehouseId?: number;
+  } | null>(null);
+
+  const loadCoreData = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [whRes, optRes, prodRes] = await Promise.all([
+        apiFetch<{ warehouses: Warehouse[] }>('/api/warehouses'),
+        apiFetch<{ options: GlobalOption[] }>('/api/global-options'),
+        apiFetch<{ products: Product[] }>('/api/products'),
+      ]);
+      setWarehouses(whRes.warehouses);
+      setGlobalOptions(optRes.options);
+      setProducts(prodRes.products);
+    } catch {
+      // ignore transient errors
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadCoreData();
+  }, [loadCoreData]);
+
+  // Execute barcode lookup against backend
+  const handleBarcodeScan = useCallback(
+    async (rawCode: string, source: 'hid' | 'serial' | 'manual' = 'hid') => {
+      const code = rawCode.trim();
+      if (!code || !user) return;
+
+      setActivePage('scanner');
+      setScanState({ status: 'loading', code, source });
+
+      try {
+        const res = await apiFetch<{ found: boolean; product: Product; scanned_at: string }>(
+          `/api/products/scan/${encodeURIComponent(code)}?source=${source}`
+        );
+        if (soundEnabled) playSuccess();
+        setScanState({
+          status: 'found',
+          code,
+          source,
+          scannedAt: res.scanned_at,
+          product: res.product,
+        });
+      } catch (err: unknown) {
+        if (soundEnabled) playError();
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : `EROARE: Produsul cu codul de bare "${code}" nu este introdus în aplicație!`;
+        setScanState({
+          status: 'error',
+          code,
+          source,
+          scannedAt: new Date().toISOString(),
+          errorMessage: message,
+        });
+      }
+    },
+    [user, soundEnabled, playSuccess, playError]
+  );
+
+  // Global USB HID + Web Serial listener active whenever logged in and no form modal is open
+  const scannerHook = useBarcodeScanner({
+    enabled: Boolean(user) && !productModalOpen && !stockModal,
+    onScan: (code, source) => handleBarcodeScan(code, source),
+  });
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-night-bg text-slate-400 text-sm">
+        Se încarcă StocGest...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  const openNewProductModal = (barcode?: string) => {
+    setEditingProduct(null);
+    setPrefillBarcode(barcode);
+    setProductModalOpen(true);
+  };
+
+  const openEditProductModal = (product: Product) => {
+    setEditingProduct(product);
+    setPrefillBarcode(undefined);
+    setProductModalOpen(true);
+  };
+
+  const refreshAndSyncScan = async () => {
+    await loadCoreData();
+    if (scanState.status === 'found' && scanState.code) {
+      try {
+        const res = await apiFetch<{ product: Product }>(
+          `/api/products/scan/${encodeURIComponent(scanState.code)}?source=refresh`
+        );
+        setScanState((prev) => ({ ...prev, product: res.product }));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const defaultFormat = (['CODE128', 'EAN13', 'CODE39', 'QR'].includes(
+    settings.barcode_default_format
+  )
+    ? settings.barcode_default_format
+    : 'CODE128') as BarcodeFormat;
+
+  return (
+    <Layout
+      activePage={activePage}
+      onNavigate={setActivePage}
+      onQuickScan={(code) => handleBarcodeScan(code, 'manual')}
+      scannerActive={Boolean(user) && !productModalOpen && !stockModal}
+    >
+      {activePage === 'dashboard' && (
+        <DashboardPage
+          onNavigate={setActivePage}
+          onOpenNewProduct={() => openNewProductModal()}
+        />
+      )}
+
+      {activePage === 'scanner' && (
+        <ScannerPage
+          scanState={scanState}
+          onTriggerScan={handleBarcodeScan}
+          onClearScan={() => setScanState({ status: 'idle', code: '' })}
+          soundEnabled={soundEnabled}
+          onToggleSound={() => setSoundEnabled((v) => !v)}
+          serialConnected={scannerHook.serialConnected}
+          serialError={scannerHook.serialError}
+          webSerialSupported={scannerHook.webSerialSupported}
+          onConnectSerial={(baud) => scannerHook.connectSerial(baud)}
+          onDisconnectSerial={() => scannerHook.disconnectSerial()}
+          warehouses={warehouses}
+          onQuickCreateFromBarcode={(code) => openNewProductModal(code)}
+          onEditProduct={openEditProductModal}
+          onPrintLabel={(p) => setPrintProduct(p)}
+          onStockOp={(p, type) => setStockModal({ product: p, type })}
+        />
+      )}
+
+      {activePage === 'warehouses' && (
+        <WarehousesPage
+          warehouses={warehouses}
+          allProducts={products}
+          onRefreshAll={loadCoreData}
+          onOpenStockOp={(p, type, whId) =>
+            setStockModal({ product: p, type, warehouseId: whId })
+          }
+        />
+      )}
+
+      {activePage === 'products' && (
+        <ProductsPage
+          products={products}
+          warehouses={warehouses}
+          globalOptions={globalOptions}
+          onRefresh={loadCoreData}
+          onNewProduct={() => openNewProductModal()}
+          onEditProduct={openEditProductModal}
+          onPrintLabel={(p) => setPrintProduct(p)}
+          onStockOp={(p) => setStockModal({ product: p, type: 'IN' })}
+        />
+      )}
+
+      {activePage === 'barcodes' && (
+        <BarcodeGeneratorPage
+          products={products}
+          onRefresh={loadCoreData}
+          onPrintLabel={(p) => setPrintProduct(p)}
+          onCreateProductWithCode={(code) => openNewProductModal(code)}
+        />
+      )}
+
+      {activePage === 'options' && (
+        <GlobalOptionsPage options={globalOptions} onRefresh={loadCoreData} />
+      )}
+
+      {activePage === 'movements' && <MovementsPage warehouses={warehouses} />}
+
+      {activePage === 'admin' && <AdminPage />}
+
+      {/* Modals */}
+      {productModalOpen && (
+        <ProductFormModal
+          product={editingProduct}
+          prefillBarcode={prefillBarcode}
+          globalOptions={globalOptions}
+          warehouses={warehouses}
+          defaultBarcodeFormat={defaultFormat}
+          onClose={() => setProductModalOpen(false)}
+          onSaved={async (saved) => {
+            setProductModalOpen(false);
+            await loadCoreData();
+            if (activePage === 'scanner') {
+              setScanState({
+                status: 'found',
+                code: saved.barcode,
+                source: 'manual',
+                scannedAt: new Date().toISOString(),
+                product: saved,
+              });
+            }
+          }}
+        />
+      )}
+
+      {stockModal && (
+        <StockOperationModal
+          product={stockModal.product}
+          warehouses={warehouses}
+          initialType={stockModal.type}
+          initialWarehouseId={stockModal.warehouseId}
+          onClose={() => setStockModal(null)}
+          onDone={async () => {
+            setStockModal(null);
+            await refreshAndSyncScan();
+          }}
+        />
+      )}
+
+      {printProduct && (
+        <LabelPrintModal product={printProduct} onClose={() => setPrintProduct(null)} />
+      )}
+    </Layout>
+  );
+};
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <MainApp />
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}

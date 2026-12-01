@@ -1,0 +1,16 @@
+services:
+  stocgest:
+    build: .
+    container_name: stocgest-onprem
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      - DATA_DIR=/app/data
+      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-true}
+      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-12h}
+    volumes:
+      - ./data:/app/data
