@@ -74,11 +74,14 @@
   #print-labels-area,
   #print-labels-area *,
   #print-person-area,
-  #print-person-area * {
+  #print-person-area *,
+  #print-verifier-area,
+  #print-verifier-area * {
     visibility: visible !important;
   }
   #print-labels-area,
-  #print-person-area {
+  #print-person-area,
+  #print-verifier-area {
     position: fixed !important;
     inset: 0 !important;
     background: #ffffff !important;

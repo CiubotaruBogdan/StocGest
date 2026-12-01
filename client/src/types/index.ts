@@ -1,4 +1,4 @@
-export type UserRole = 'administrator' | 'gestionar' | 'utilizator';
+export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'utilizator';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 export type BarcodeFormat = 'CODE128' | 'EAN13' | 'CODE39' | 'QR';
 
@@ -240,12 +240,57 @@ export interface PersonAuditHistoryItem {
   extra_lines: number;
 }
 
+export interface WarehouseAuditItem {
+  id: number;
+  audit_id: number;
+  product_id: number | null;
+  barcode: string;
+  product_name: string;
+  unit: string;
+  shelf_location: string;
+  expected_qty: number;
+  scanned_qty: number;
+  item_type: 'expected' | 'unexpected' | 'unknown';
+  check_status: 'pending' | 'partial' | 'matched' | 'over' | 'unexpected' | 'unknown';
+  notes: string;
+  last_scanned_at: string | null;
+}
+
+export interface WarehouseAudit {
+  id: number;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_name: string;
+  warehouse_location: string;
+  warehouse_manager: string;
+  status: 'in_progress' | 'completed' | 'cancelled';
+  started_by_name?: string | null;
+  started_at: string;
+  completed_at: string | null;
+  notes: string;
+  items: WarehouseAuditItem[];
+  summary: PersonAuditSummary;
+}
+
+export interface VerifierAssignmentUser {
+  id: number;
+  username: string;
+  full_name: string;
+  email: string;
+  department: string;
+  role: UserRole;
+  status: UserStatus;
+  warehouse_ids: number[];
+  person_ids: number[];
+}
+
 export type AppPage =
   | 'dashboard'
   | 'scanner'
   | 'products'
   | 'warehouses'
   | 'persons'
+  | 'verifications'
   | 'barcodes'
   | 'options'
   | 'movements'

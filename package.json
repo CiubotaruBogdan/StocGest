@@ -1,6 +1,6 @@
 {
   "name": "stocgest-onprem",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "StocGest - Platformă complet on-premises de gestiune a stocurilor pentru instituții",
   "private": true,
   "scripts": {

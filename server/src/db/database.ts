@@ -24,8 +24,8 @@ export function initDatabase(): void {
       full_name TEXT NOT NULL,
       department TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'utilizator' CHECK (role IN ('administrator', 'gestionar', 'utilizator')),
-      requested_role TEXT NOT NULL DEFAULT 'utilizator' CHECK (requested_role IN ('administrator', 'gestionar', 'utilizator')),
+      role TEXT NOT NULL DEFAULT 'utilizator' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
+      requested_role TEXT NOT NULL DEFAULT 'utilizator' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
       rejection_reason TEXT NOT NULL DEFAULT '',
       approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -197,6 +197,49 @@ export function initDatabase(): void {
       last_scanned_at TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS verifier_person_scopes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      assigned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, person_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS verifier_warehouse_scopes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+      assigned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, warehouse_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS warehouse_audits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress', 'completed', 'cancelled')),
+      started_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      started_at TEXT NOT NULL DEFAULT (datetime('now')),
+      completed_at TEXT,
+      notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS warehouse_audit_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      audit_id INTEGER NOT NULL REFERENCES warehouse_audits(id) ON DELETE CASCADE,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      barcode TEXT NOT NULL,
+      product_name TEXT NOT NULL,
+      unit TEXT NOT NULL DEFAULT 'buc',
+      shelf_location TEXT NOT NULL DEFAULT '',
+      expected_qty REAL NOT NULL DEFAULT 0,
+      scanned_qty REAL NOT NULL DEFAULT 0,
+      item_type TEXT NOT NULL DEFAULT 'expected' CHECK (item_type IN ('expected', 'unexpected', 'unknown')),
+      notes TEXT NOT NULL DEFAULT '',
+      last_scanned_at TEXT
+    );
+
     CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
     CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
     CREATE INDEX IF NOT EXISTS idx_stock_levels_warehouse ON stock_levels(warehouse_id);
@@ -209,7 +252,46 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_person_assignments_product ON person_assignments(product_id);
     CREATE INDEX IF NOT EXISTS idx_person_audits_person ON person_audits(person_id, started_at DESC);
     CREATE INDEX IF NOT EXISTS idx_person_audit_items_audit ON person_audit_items(audit_id);
+    CREATE INDEX IF NOT EXISTS idx_verifier_person_user ON verifier_person_scopes(user_id);
+    CREATE INDEX IF NOT EXISTS idx_verifier_warehouse_user ON verifier_warehouse_scopes(user_id);
+    CREATE INDEX IF NOT EXISTS idx_warehouse_audits_wh ON warehouse_audits(warehouse_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_warehouse_audit_items_audit ON warehouse_audit_items(audit_id);
   `);
+
+  // Safe migration for existing SQLite databases created before v1.2.0 (adds 'verificator' to users CHECK constraint)
+  const usersTableSql = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+    .get() as { sql?: string } | undefined;
+  if (usersTableSql?.sql && !usersTableSql.sql.includes("'verificator'")) {
+    db.pragma('foreign_keys = OFF');
+    const migrateUsers = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          full_name TEXT NOT NULL,
+          department TEXT NOT NULL DEFAULT '',
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'utilizator' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
+          requested_role TEXT NOT NULL DEFAULT 'utilizator' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
+          rejection_reason TEXT NOT NULL DEFAULT '',
+          approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          approved_at TEXT,
+          last_login_at TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO users_new SELECT * FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+        CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+      `);
+    });
+    migrateUsers();
+    db.pragma('foreign_keys = ON');
+  }
 
   const defaultSettings: Record<string, string> = {
     institution_name: 'Instituție Publică — Sistem Gestiune Stocuri',

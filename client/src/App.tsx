@@ -15,6 +15,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ScannerPage, ScanResultState } from './pages/ScannerPage';
 import { WarehousesPage } from './pages/WarehousesPage';
 import { PersonsPage, AuditScanHandler } from './pages/PersonsPage';
+import { VerifierPortalPage } from './pages/VerifierPortalPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { BarcodeGeneratorPage } from './pages/BarcodeGeneratorPage';
 import { GlobalOptionsPage } from './pages/GlobalOptionsPage';
@@ -134,6 +135,23 @@ const MainApp: React.FC = () => {
     return <LoginPage />;
   }
 
+  // Dedicated simplified portal for Verificator (Comisie inventar) role!
+  if (user.role === 'verificator') {
+    return (
+      <VerifierPortalPage
+        standalone={true}
+        soundEnabled={soundEnabled}
+        onToggleSound={() => setSoundEnabled((v) => !v)}
+        serialConnected={scannerHook.serialConnected}
+        serialError={scannerHook.serialError}
+        webSerialSupported={scannerHook.webSerialSupported}
+        onConnectSerial={(baud) => scannerHook.connectSerial(baud)}
+        onDisconnectSerial={() => scannerHook.disconnectSerial()}
+        registerScanHandler={registerAuditScanHandler}
+      />
+    );
+  }
+
   const openNewProductModal = (barcode?: string) => {
     setEditingProduct(null);
     setPrefillBarcode(barcode);
@@ -225,6 +243,20 @@ const MainApp: React.FC = () => {
           onDisconnectSerial={() => scannerHook.disconnectSerial()}
           registerAuditScanHandler={registerAuditScanHandler}
           onModalStateChange={setPersonsModalOpen}
+        />
+      )}
+
+      {activePage === 'verifications' && (
+        <VerifierPortalPage
+          standalone={false}
+          soundEnabled={soundEnabled}
+          onToggleSound={() => setSoundEnabled((v) => !v)}
+          serialConnected={scannerHook.serialConnected}
+          serialError={scannerHook.serialError}
+          webSerialSupported={scannerHook.webSerialSupported}
+          onConnectSerial={(baud) => scannerHook.connectSerial(baud)}
+          onDisconnectSerial={() => scannerHook.disconnectSerial()}
+          registerScanHandler={registerAuditScanHandler}
         />
       )}
 

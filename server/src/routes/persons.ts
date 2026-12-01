@@ -812,9 +812,18 @@ router.post(
 router.post(
   '/:id/audits',
   authenticate,
-  requireRole('administrator', 'gestionar'),
+  requireRole('administrator', 'gestionar', 'verificator'),
   (req: Request, res: Response) => {
     const personId = Number(req.params.id);
+    if (req.user!.role === 'verificator') {
+      const allowed = db
+        .prepare('SELECT id FROM verifier_person_scopes WHERE user_id = ? AND person_id = ?')
+        .get(req.user!.id, personId);
+      if (!allowed) {
+        res.status(403).json({ error: 'Această persoană nu este arondată contului tău de verificator.' });
+        return;
+      }
+    }
     const person = db.prepare('SELECT id, full_name FROM persons WHERE id = ?').get(personId) as
       | { id: number; full_name: string }
       | undefined;
@@ -894,7 +903,7 @@ router.get('/audits/:auditId', authenticate, (req: Request, res: Response) => {
 router.post(
   '/audits/:auditId/scan',
   authenticate,
-  requireRole('administrator', 'gestionar'),
+  requireRole('administrator', 'gestionar', 'verificator'),
   (req: Request, res: Response) => {
     const auditId = Number(req.params.auditId);
     const parsed = scanAuditSchema.safeParse(req.body);
@@ -916,6 +925,15 @@ router.post(
     if (!auditRow) {
       res.status(404).json({ error: 'Sesiunea de inventariere nu există.' });
       return;
+    }
+    if (req.user!.role === 'verificator') {
+      const allowed = db
+        .prepare('SELECT id FROM verifier_person_scopes WHERE user_id = ? AND person_id = ?')
+        .get(req.user!.id, auditRow.person_id);
+      if (!allowed) {
+        res.status(403).json({ error: 'Nu ai drept de verificare pentru această persoană.' });
+        return;
+      }
     }
     if (auditRow.status !== 'in_progress') {
       res.status(400).json({ error: 'Această sesiune de inventariere este deja închisă.' });
@@ -1073,7 +1091,7 @@ router.post(
 router.patch(
   '/audits/:auditId/items/:itemId',
   authenticate,
-  requireRole('administrator', 'gestionar'),
+  requireRole('administrator', 'gestionar', 'verificator'),
   (req: Request, res: Response) => {
     const auditId = Number(req.params.auditId);
     const itemId = Number(req.params.itemId);
@@ -1084,12 +1102,21 @@ router.patch(
       return;
     }
 
-    const audit = db.prepare('SELECT id, status FROM person_audits WHERE id = ?').get(auditId) as
-      | { id: number; status: string }
+    const audit = db.prepare('SELECT id, person_id, status FROM person_audits WHERE id = ?').get(auditId) as
+      | { id: number; person_id: number; status: string }
       | undefined;
     if (!audit || audit.status !== 'in_progress') {
       res.status(400).json({ error: 'Sesiunea de inventariere nu este activă.' });
       return;
+    }
+    if (req.user!.role === 'verificator') {
+      const allowed = db
+        .prepare('SELECT id FROM verifier_person_scopes WHERE user_id = ? AND person_id = ?')
+        .get(req.user!.id, audit.person_id);
+      if (!allowed) {
+        res.status(403).json({ error: 'Nu ai drept de verificare pentru această persoană.' });
+        return;
+      }
     }
 
     const item = db
@@ -1119,7 +1146,7 @@ router.patch(
 router.post(
   '/audits/:auditId/complete',
   authenticate,
-  requireRole('administrator', 'gestionar'),
+  requireRole('administrator', 'gestionar', 'verificator'),
   (req: Request, res: Response) => {
     const auditId = Number(req.params.auditId);
     const parsed = completeAuditSchema.safeParse(req.body || {});
@@ -1128,12 +1155,21 @@ router.post(
       return;
     }
 
-    const audit = db.prepare('SELECT id, status FROM person_audits WHERE id = ?').get(auditId) as
-      | { id: number; status: string }
+    const audit = db.prepare('SELECT id, person_id, status FROM person_audits WHERE id = ?').get(auditId) as
+      | { id: number; person_id: number; status: string }
       | undefined;
     if (!audit) {
       res.status(404).json({ error: 'Sesiunea de inventariere nu există.' });
       return;
+    }
+    if (req.user!.role === 'verificator') {
+      const allowed = db
+        .prepare('SELECT id FROM verifier_person_scopes WHERE user_id = ? AND person_id = ?')
+        .get(req.user!.id, audit.person_id);
+      if (!allowed) {
+        res.status(403).json({ error: 'Nu ai drept de verificare pentru această persoană.' });
+        return;
+      }
     }
 
     db.prepare(

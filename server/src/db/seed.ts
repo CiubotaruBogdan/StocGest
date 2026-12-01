@@ -486,4 +486,51 @@ export function seedInitialData(): void {
     });
     txPersons();
   }
+
+  // 5. Cont demo Verificator (Comisie inventariere) + arondări inițiale
+  const verifierExists = db
+    .prepare("SELECT id FROM users WHERE username = 'verificator'")
+    .get() as { id: number } | undefined;
+
+  let verifierId = verifierExists?.id;
+  if (!verifierId) {
+    const verifHash = bcrypt.hashSync('verif123', 10);
+    const info = db
+      .prepare(
+        `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, approved_by, approved_at)
+         VALUES ('verificator', 'verificator@institutie.local', 'Radu Ionescu', 'Comisia de Inventariere', ?, 'verificator', 'verificator', 'approved', ?, datetime('now'))`
+      )
+      .run(verifHash, adminId);
+    verifierId = info.lastInsertRowid as number;
+  }
+
+  const scopeCount = (
+    db
+      .prepare(
+        `SELECT
+          (SELECT COUNT(*) FROM verifier_person_scopes WHERE user_id = ?) +
+          (SELECT COUNT(*) FROM verifier_warehouse_scopes WHERE user_id = ?) as c`
+      )
+      .get(verifierId, verifierId) as { c: number }
+  ).c;
+
+  if (scopeCount === 0 && verifierId) {
+    const wIT = db.prepare("SELECT id FROM warehouses WHERE code = 'G-02'").get() as { id: number } | undefined;
+    const wBirotica = db.prepare("SELECT id FROM warehouses WHERE code = 'G-03'").get() as { id: number } | undefined;
+    const p1 = db.prepare("SELECT id FROM persons WHERE employee_code = 'ANG-001'").get() as { id: number } | undefined;
+    const p2 = db.prepare("SELECT id FROM persons WHERE employee_code = 'ANG-002'").get() as { id: number } | undefined;
+
+    if (wIT) {
+      db.prepare('INSERT OR IGNORE INTO verifier_warehouse_scopes (user_id, warehouse_id, assigned_by) VALUES (?, ?, ?)').run(verifierId, wIT.id, adminId);
+    }
+    if (wBirotica) {
+      db.prepare('INSERT OR IGNORE INTO verifier_warehouse_scopes (user_id, warehouse_id, assigned_by) VALUES (?, ?, ?)').run(verifierId, wBirotica.id, adminId);
+    }
+    if (p1) {
+      db.prepare('INSERT OR IGNORE INTO verifier_person_scopes (user_id, person_id, assigned_by) VALUES (?, ?, ?)').run(verifierId, p1.id, adminId);
+    }
+    if (p2) {
+      db.prepare('INSERT OR IGNORE INTO verifier_person_scopes (user_id, person_id, assigned_by) VALUES (?, ?, ?)').run(verifierId, p2.id, adminId);
+    }
+  }
 }

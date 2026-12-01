@@ -5,6 +5,7 @@ import {
   Package,
   Warehouse,
   Users,
+  ClipboardCheck,
   Barcode,
   SlidersHorizontal,
   History,
@@ -77,6 +78,13 @@ export const Layout: React.FC<LayoutProps> = ({
       visible: true,
     },
     {
+      id: 'verifications',
+      label: 'Verificări & inventar',
+      icon: <ClipboardCheck className="w-4 h-4" strokeWidth={1.75} />,
+      accent: 'bg-emerald-100/90 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+      visible: canManageStock,
+    },
+    {
       id: 'products',
       label: 'Catalog produse',
       icon: <Package className="w-4 h-4" strokeWidth={1.75} />,
@@ -119,7 +127,9 @@ export const Layout: React.FC<LayoutProps> = ({
       ? { label: 'Administrator', cls: 'badge-lavender' }
       : user?.role === 'gestionar'
         ? { label: 'Gestionar', cls: 'badge-sky' }
-        : { label: 'Utilizator', cls: 'badge-mint' };
+        : user?.role === 'verificator'
+          ? { label: 'Verificator', cls: 'badge-peach' }
+          : { label: 'Utilizator', cls: 'badge-mint' };
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,7 +149,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            On-Premises v1.1.0
+            On-Premises v1.2.0
           </div>
         </div>
       </div>

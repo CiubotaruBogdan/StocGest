@@ -31,7 +31,7 @@ export const LoginPage: React.FC = () => {
   const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regDept, setRegDept] = useState('');
-  const [regRole, setRegRole] = useState<'utilizator' | 'gestionar'>('utilizator');
+  const [regRole, setRegRole] = useState<'utilizator' | 'gestionar' | 'verificator'>('utilizator');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirm, setRegConfirm] = useState('');
 
@@ -259,10 +259,13 @@ export const LoginPage: React.FC = () => {
                   <label className="block text-xs font-medium mb-1">Rol solicitat</label>
                   <select
                     value={regRole}
-                    onChange={(e) => setRegRole(e.target.value as 'utilizator' | 'gestionar')}
+                    onChange={(e) =>
+                      setRegRole(e.target.value as 'utilizator' | 'gestionar' | 'verificator')
+                    }
                     className="input-field"
                   >
                     <option value="utilizator">Utilizator</option>
+                    <option value="verificator">Verificator (Comisie inventar)</option>
                     <option value="gestionar">Gestionar</option>
                   </select>
                 </div>
@@ -342,6 +345,10 @@ export const LoginPage: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="badge-sky">Gestionar</span>
                 <span className="font-mono text-slate-600 dark:text-slate-300">gestionar / gest123</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="badge-peach">Verificator</span>
+                <span className="font-mono text-slate-600 dark:text-slate-300">verificator / verif123</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="badge-mint">Utilizator</span>

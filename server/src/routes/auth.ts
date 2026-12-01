@@ -21,7 +21,7 @@ const registerSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, 'Utilizatorul poate conține doar litere, cifre, punct, cratimă sau underscore.'),
   email: z.string().trim().email('Adresa de email nu este validă.'),
   department: z.string().trim().max(120).optional().default(''),
-  requested_role: z.enum(['utilizator', 'gestionar']).default('utilizator'),
+  requested_role: z.enum(['utilizator', 'gestionar', 'verificator']).default('utilizator'),
   password: z.string().min(6, 'Parola trebuie să aibă cel puțin 6 caractere.'),
 });
 
@@ -35,7 +35,7 @@ const adminCreateUserSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, 'Format username invalid.'),
   email: z.string().trim().email('Email invalid.'),
   department: z.string().trim().max(120).optional().default(''),
-  role: z.enum(['administrator', 'gestionar', 'utilizator']).default('utilizator'),
+  role: z.enum(['administrator', 'gestionar', 'verificator', 'utilizator']).default('utilizator'),
   password: z.string().min(6, 'Parola trebuie să aibă cel puțin 6 caractere.'),
 });
 
@@ -43,7 +43,7 @@ const adminUpdateUserSchema = z.object({
   full_name: z.string().trim().min(3).optional(),
   email: z.string().trim().email().optional(),
   department: z.string().trim().max(120).optional(),
-  role: z.enum(['administrator', 'gestionar', 'utilizator']).optional(),
+  role: z.enum(['administrator', 'gestionar', 'verificator', 'utilizator']).optional(),
   status: z.enum(['pending', 'approved', 'rejected', 'suspended']).optional(),
   rejection_reason: z.string().trim().max(300).optional(),
   new_password: z.string().min(6).optional(),
@@ -282,7 +282,7 @@ router.post('/users/:id/approve', authenticate, requireRole('administrator'), (r
   }
 
   const roleSchema = z.object({
-    role: z.enum(['administrator', 'gestionar', 'utilizator']).optional(),
+    role: z.enum(['administrator', 'gestionar', 'verificator', 'utilizator']).optional(),
   });
   const parsed = roleSchema.safeParse(req.body || {});
   const assignedRole: UserRole =

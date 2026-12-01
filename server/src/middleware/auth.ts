@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { db } from '../db/database';
 
-export type UserRole = 'administrator' | 'gestionar' | 'utilizator';
+export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'utilizator';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export interface AuthUser {

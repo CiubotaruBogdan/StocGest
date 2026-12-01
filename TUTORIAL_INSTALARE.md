@@ -1,4 +1,4 @@
-# Tutorial Complet de Instalare On-Premises — StocGest (`v1.1.0`)
+# Tutorial Complet de Instalare On-Premises — StocGest (`v1.2.0`)
 
 Acest ghid descrie pas cu pas instalarea, configurarea, securizarea și operarea platformei **StocGest** pe un server intern sau un calculator din rețeaua locală (LAN / intranet) a instituției, fără dependențe de cloud sau servicii externe.
 
@@ -88,7 +88,7 @@ curl http://localhost:3000/api/health
 
 Răspuns așteptat:
 ```json
-{"status":"ok","service":"stocgest-onprem","version":"1.1.0","timestamp":"..."}
+{"status":"ok","service":"stocgest-onprem","version":"1.2.0","timestamp":"..."}
 ```
 
 ### Comenzi utile Docker

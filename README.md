@@ -1,4 +1,4 @@
-# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.1.0`)
+# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.2.0`)
 
 **StocGest** este o aplicație web complet **on-premises** (self-hosted, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare pe roluri cu aprobare conturi de către administrator, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile și management pe gestiuni.
 
@@ -31,9 +31,10 @@
    - Export Excel-friendly (CSV cu UTF-8 BOM pentru diacritice românești) pentru catalogul de produse și istoricul mișcărilor.
 
 2. **Autentificare, Înregistrare & Aprobare Conturi de către Administrator**
-   - Trei roluri instituționale distincte:
-     - **Administrator**: aprobă / respinge / suspendă conturi, schimbă roluri, configurează setările instituției și contorul de coduri de bare, efectuează backup DB și administrează complet gestiunile, opțiunile și produsele.
-     - **Gestionar**: adaugă / editează produse, generează coduri de bare incrementale, configurează opțiuni, operează intrări (NIR), ieșiri (Bon de consum), transferuri între gestiuni și inventar.
+   - Patru roluri instituționale distincte:
+     - **Administrator**: aprobă / respinge / suspendă conturi, schimbă roluri, arondează verificatori, configurează setările instituției și contorul de coduri de bare, efectuează backup DB și administrează complet gestiunile, opțiunile și produsele.
+     - **Gestionar**: adaugă / editează produse, generează coduri de bare incrementale, configurează opțiuni, operează intrări (NIR), ieșiri (Bon de consum), transferuri între gestiuni, inventar pe persoane și arondări de verificatori.
+     - **Verificator (Comisie inventar)**: interfață **simplificată și dedicată**, fără meniuri complexe; vede exclusiv **gestiunile întregi** și **persoanele** care i-au fost arondate și verifică bunurile direct prin scanare (checklist live + Proces-Verbal imprimabil).
      - **Utilizator**: consultă catalogul și gestiunile, utilizează scannerul de coduri de bare și tipărește etichete (fără drept de modificare administrativă).
    - Orice cont nou creat din ecranul **Cont nou** intră automat în starea **`În așteptare`** (`pending`) și nu se poate autentifica până nu este aprobat explicit de un Administrator.
 
@@ -65,7 +66,12 @@
    - **Restituire totală/parțială în gestiune** (reintroduce atomic în stocul gestiunii) și **transfer direct între persoane**.
    - **Inventariere rapidă pe persoană cu checklist prin scanare**: pornește o sesiune de verificare unde cititorul USB HID / Serial COM bifează direct bunurile din checklist (recunoaște atât codul de bare, cât și nr. de inventar), afișează progresul live (`%`), semnalează bunurile lipsă, plusurile, bunurile care aparțin altei persoane sau codurile neînregistrate, cu **Export CSV** și **Tipărire Fișă / Proces-Verbal de inventariere**.
 
-8. **Design Minimalist Pastel & Mod Night (Întunecat)**
+8. **Rol Dedicat Verificator, Verificare Gestiune Întreagă & Arondare (NOU în `v1.2.0`)**
+   - **Portal simplificat pentru verificator**: utilizatorii cu rolul `verificator` intră direct într-o interfață minimalistă, fără bară laterală, concepută special pentru teren / comisia de inventariere (doar lista de gestiuni și persoane arondate + checklist live cu scanare și tipărire PV).
+   - **Verificare prin scanare a unei gestiuni întregi**: compară stocul scriptic al întregii gestiuni cu scanările faptice de pe raft, cu filtre rapide (`Toate` / `Rămase` / `Verificate` / `Plus`), confirmare rapidă pe cantitate și generare Proces-Verbal.
+   - **Arondare verificatori**: din meniul **Verificări & inventar → Arondare verificatori**, Administratorul sau Gestionarul bifează rapid exact ce gestiuni și ce persoane poate verifica fiecare verificator (acces restricționat strict pe backend cu `403` pe tot ce nu este arondat).
+
+9. **Design Minimalist Pastel & Mod Night (Întunecat)**
    - Interfață curată, iconițe și texte simple, accente pastel pentru roluri, statusuri și alerte.
    - Comutator instant **Mod Night / Mod Zi** disponibil atât pe pagina de autentificare, cât și în bara aplicației.
 
@@ -116,6 +122,7 @@ La prima pornire pe o bază de date goală, aplicația creează conturile iniți
 |---|---|---|---|
 | **Administrator** | `admin` | `admin123` | Aprobat |
 | **Gestionar** | `gestionar` | `gest123` | Aprobat |
+| **Verificator** | `verificator` | `verif123` | Aprobat *(arondat la `G-02`, `G-03`, `ANG-001`, `ANG-002`)* |
 | **Utilizator** | `utilizator` | `user123` | Aprobat |
 | *(Exemplu cerere nouă)* | `maria.ionescu` | `parola123` | **În așteptare aprobare** |
 
@@ -129,13 +136,13 @@ StocGest/
 │   └── src/
 │       ├── db/                # Schema bazei de date SQLite + date inițiale
 │       ├── middleware/        # Autentificare JWT locală + control acces pe roluri
-│       ├── routes/            # API REST: auth, warehouses, persons, globalOptions, products, stock, dashboard, settings
+│       ├── routes/            # API REST: auth, warehouses, persons, verifications, globalOptions, products, stock, dashboard, settings
 │       └── utils/             # Generator incremental coduri de bare + export CSV UTF-8 BOM
 ├── client/                    # Frontend React + Vite + TypeScript + Tailwind CSS (Pastel + Night Mode)
 │   └── src/
 │       ├── components/        # BarcodeDisplay, LabelPrintModal, ProductFormModal, StockOperationModal, Layout
 │       ├── hooks/             # useBarcodeScanner (USB HID + Serial COM), useSoundFeedback (Web Audio offline)
-│       └── pages/             # Login, Dashboard, Scanner, Gestiuni, Persoane, Produse, Generator, Opțiuni, Mișcări, Admin
+│       └── pages/             # Login, Dashboard, Scanner, Gestiuni, Persoane, VerifierPortal, Produse, Generator, Opțiuni, Mișcări, Admin
 ├── docs/screenshots/          # Capturi de ecran (Mod Zi & Mod Night)
 ├── data/                      # Director persistent pentru baza de date locală stocgest.db
 ├── TUTORIAL_INSTALARE.md      # Ghid complet pas-cu-pas de instalare on-premises

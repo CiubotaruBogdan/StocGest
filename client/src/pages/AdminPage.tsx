@@ -320,6 +320,7 @@ export const AdminPage: React.FC = () => {
                         title="Rol atribuit la aprobare"
                       >
                         <option value="utilizator">Utilizator</option>
+                        <option value="verificator">Verificator</option>
                         <option value="gestionar">Gestionar</option>
                         <option value="administrator">Administrator</option>
                       </select>
@@ -383,6 +384,7 @@ export const AdminPage: React.FC = () => {
                           >
                             <option value="administrator">Administrator</option>
                             <option value="gestionar">Gestionar</option>
+                            <option value="verificator">Verificator</option>
                             <option value="utilizator">Utilizator</option>
                           </select>
                         </td>
@@ -673,6 +675,7 @@ export const AdminPage: React.FC = () => {
                     className="input-field"
                   >
                     <option value="utilizator">Utilizator</option>
+                    <option value="verificator">Verificator</option>
                     <option value="gestionar">Gestionar</option>
                     <option value="administrator">Administrator</option>
                   </select>
