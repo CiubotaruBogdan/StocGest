@@ -89,7 +89,7 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({ product, onClo
             {items.map((_, idx) => (
               <div
                 key={idx}
-                className="border border-dashed border-slate-300 rounded-lg p-2.5 flex flex-col items-center justify-center text-center bg-white text-slate-900 break-inside-avoid"
+                className="border border-solid border-slate-300 rounded-lg p-2.5 flex flex-col items-center justify-center text-center bg-white text-slate-900 break-inside-avoid"
               >
                 <div className="text-xs font-semibold leading-tight line-clamp-2 mb-1">
                   {product.name}

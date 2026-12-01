@@ -48,8 +48,8 @@ export function seedInitialData(): void {
         'Elena Dumitrescu',
         'Secretariat General',
         userHash,
-        'utilizator',
-        'utilizator',
+        'administrator_cladire',
+        'administrator_cladire',
         'approved',
         new Date().toISOString()
       );
@@ -60,7 +60,7 @@ export function seedInitialData(): void {
         'Maria Ionescu',
         'Direcția Economică',
         pendingHash,
-        'utilizator',
+        'administrator_cladire',
         'gestionar',
         'pending',
         null

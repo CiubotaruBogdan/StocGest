@@ -1,4 +1,4 @@
-# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.3.0`)
+# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.4.0`)
 
 **StocGest** este o aplicație web complet **on-premises** (self-hosted, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare pe roluri cu aprobare conturi de către administrator, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile și management pe gestiuni.
 
@@ -32,10 +32,11 @@
 
 2. **Autentificare, Înregistrare & Aprobare Conturi de către Administrator**
    - Patru roluri instituționale distincte:
-     - **Administrator**: aprobă / respinge / suspendă conturi, schimbă roluri, arondează verificatori, configurează setările instituției și contorul de coduri de bare, efectuează backup DB și administrează complet gestiunile, opțiunile și produsele.
-     - **Gestionar**: adaugă / editează produse, generează coduri de bare incrementale, configurează opțiuni, operează intrări (NIR), ieșiri (Bon de consum), transferuri între gestiuni, inventar pe persoane și arondări de verificatori.
+     - **Administrator**: aprobă / respinge / suspendă conturi, schimbă roluri, arondează verificatori, configurează setările instituției și contorul de coduri de bare, efectuează backup DB, **importă date de test specifice unei unități militare (U.M. 01482)** sau **resetează complet platforma**, și administrează complet gestiunile, opțiunile și produsele.
+     - **Gestionar**: asociat pe tip de gestiune; adaugă / editează produse, generează coduri de bare incrementale, configurează opțiuni, operează intrări (NIR), ieșiri (Bon de consum), transferuri între gestiuni, inventar pe persoane și arondări de verificatori.
      - **Verificator (Comisie inventar)**: interfață **simplificată și dedicată**, fără meniuri complexe; vede exclusiv **gestiunile întregi** și **persoanele** care i-au fost arondate și verifică bunurile direct prin scanare (checklist live + Proces-Verbal imprimabil).
-     - **Utilizator**: consultă catalogul și gestiunile, utilizează scannerul de coduri de bare și tipărește etichete (fără drept de modificare administrativă).
+     - **Administrator clădire**: asociat pe pavilion / corp de clădire; consultă catalogul și gestiunile, utilizează scannerul de coduri de bare și tipărește etichete (fără drept de modificare administrativă).
+   - **Securitate inițială & Installer Walkthrough (6 pași)**: pe o instalare curată (`SEED_DEMO_DATA=false` sau după reset), platforma pornește cu contul **`admin` / `admin`** și obligă schimbarea parolei la prima inițializare cu o parolă puternică (minim **12 caractere** cu majuscule, minuscule, cifre și caractere speciale + generator criptografic integrat). Pentru responsabilii creați în Installer, parolele se generează automat și se trimit pe email (SMTP intern sau outbox local `data/outbox-emails/`).
    - Orice cont nou creat din ecranul **Cont nou** intră automat în starea **`În așteptare`** (`pending`) și nu se poate autentifica până nu este aprobat explicit de un Administrator.
 
 3. **Integrare Scanner Cod de Bare (USB HID & Serial COM)**

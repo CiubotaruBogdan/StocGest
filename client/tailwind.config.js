@@ -14,10 +14,11 @@ export default {
           slate: '#f1f5f9',
         },
         night: {
-          bg: '#0f141e',
-          surface: '#161d2b',
-          card: '#1c2436',
-          border: '#28334a',
+          bg: '#0a1013',
+          surface: '#10191e',
+          card: '#152229',
+          elevated: '#1c2d36',
+          border: '#243842',
         },
       },
       fontFamily: {

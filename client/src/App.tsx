@@ -12,6 +12,7 @@ import { StockOperationModal, StockOpType } from './components/StockOperationMod
 import { LabelPrintModal } from './components/LabelPrintModal';
 import { LoginPage } from './pages/LoginPage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
+import { ForcePasswordChangePage } from './pages/ForcePasswordChangePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ScannerPage, ScanResultState } from './pages/ScannerPage';
 import { WarehousesPage } from './pages/WarehousesPage';
@@ -134,7 +135,11 @@ const MainApp: React.FC = () => {
   }
 
   // Automatic Platform Installer Walkthrough on fresh on-premises deployment
+  // When platform is not initialized yet, first authenticate with admin / admin, then open Installer
   if (!setupCompleted) {
+    if (!user) {
+      return <LoginPage />;
+    }
     return (
       <SetupWizardPage
         isInitialInstall={true}
@@ -145,6 +150,15 @@ const MainApp: React.FC = () => {
         }}
       />
     );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  // Force mandatory strong password change for any user whose password must be updated
+  if (user.must_change_password) {
+    return <ForcePasswordChangePage />;
   }
 
   // Re-open Platform Installer Walkthrough by Administrator anytime
@@ -160,10 +174,6 @@ const MainApp: React.FC = () => {
         }}
       />
     );
-  }
-
-  if (!user) {
-    return <LoginPage />;
   }
 
   // Dedicated simplified portal for Verificator (Comisie inventar) role!
@@ -319,7 +329,12 @@ const MainApp: React.FC = () => {
 
       {activePage === 'movements' && <MovementsPage warehouses={warehouses} />}
 
-      {activePage === 'admin' && <AdminPage onOpenInstaller={() => setInstallerOpen(true)} />}
+      {activePage === 'admin' && (
+        <AdminPage
+          onOpenInstaller={() => setInstallerOpen(true)}
+          onDataMutated={loadCoreData}
+        />
+      )}
 
       {/* Modals */}
       {productModalOpen && (

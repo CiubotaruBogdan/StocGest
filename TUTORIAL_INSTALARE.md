@@ -1,4 +1,4 @@
-# Tutorial Complet de Instalare On-Premises — StocGest (`v1.3.0`)
+# Tutorial Complet de Instalare On-Premises — StocGest (`v1.4.0`)
 
 Acest ghid descrie pas cu pas instalarea, configurarea, securizarea și operarea platformei **StocGest** pe un server intern sau un calculator din rețeaua locală (LAN / intranet) a instituției, fără dependențe de cloud sau servicii externe.
 
@@ -73,7 +73,7 @@ nano .env
 
 Pentru un sistem de producție fără produse demonstrative, setați `SEED_DEMO_DATA=false` și (opțional) schimbați `PORT` sau `JWT_SECRET`.
 
-> **Asistent de instalare automată (Installer Walkthrough):** Atunci când porniți platforma curat cu `SEED_DEMO_DATA=false`, prima deschidere a adresei `http://<IP-SERVER>:3000` lansează automat **Installer-ul ghidat în 6 pași** (date instituție & adresă, pavilioane, tipuri de gestiuni, cont Administrator & responsabili, gestiuni inițiale și politici coduri de bare). După instalare, asistentul rămâne protejat și poate fi redeschis oricând de Administrator din **Administrare → Deschide Installer**.
+> **Inițializare securizată (`admin` / `admin`) & Installer Walkthrough (6 pași):** Atunci când porniți platforma curat cu `SEED_DEMO_DATA=false` (sau după o resetare completă din panoul Administrator), platforma creează contul implicit **`admin` / `admin`**. La prima autentificare se deschide automat **Installer-ul ghidat în 6 pași**, unde sunteți obligat să schimbați parola `admin` cu o parolă puternică (minim **12 caractere** cu majuscule, minuscule, cifre și caractere speciale, având inclus și **generator automat de parole**), apoi configurați datele instituției, pavilioanele, tipurile de gestiuni, responsabilii (**Gestionar**, **Verificator**, **Administrator clădire** — cu parolă generată automat și expediată pe email / salvată în `./data/outbox-emails/` dacă SMTP nu este configurat), gestiunile și politicile de coduri de bare. Din **Administrare → Date test & Reset** puteți importa oricând un set complet de date de test specifice unei unități militare (**U.M. 01482**) sau puteți reseta complet platforma.
 
 ### Pasul 3.3 — Construirea și pornirea containerului
 
@@ -90,7 +90,7 @@ curl http://localhost:3000/api/health
 
 Răspuns așteptat:
 ```json
-{"status":"ok","service":"stocgest-onprem","version":"1.3.0","timestamp":"..."}
+{"status":"ok","service":"stocgest-onprem","version":"1.4.0","timestamp":"..."}
 ```
 
 ### Comenzi utile Docker

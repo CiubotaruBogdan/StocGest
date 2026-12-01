@@ -5,6 +5,7 @@ import os from 'os';
 import { db, getAllSettings } from '../db/database';
 import { config } from '../config';
 import { authenticate, requireRole } from '../middleware/auth';
+import { importMilitaryTestData, resetEntirePlatform } from '../db/militarySeed';
 
 const router = Router();
 
@@ -95,5 +96,57 @@ router.get('/backup', authenticate, requireRole('administrator'), async (_req: R
     res.status(500).json({ error: 'Nu s-a putut genera backup-ul bazei de date.' });
   }
 });
+
+// Import Military Unit test dataset (U.M. 01482)
+router.post(
+  '/import-military-test-data',
+  authenticate,
+  requireRole('administrator'),
+  (req: Request, res: Response) => {
+    try {
+      const summary = importMilitaryTestData(req.user!.id);
+      res.json({
+        ok: true,
+        message:
+          'Datele de test specifice unității militare (U.M. 01482) au fost importate cu succes!',
+        summary,
+        settings: getAllSettings(),
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Eroare la importul datelor de test.';
+      res.status(500).json({ error: msg });
+    }
+  }
+);
+
+// Complete platform wipe & reset back to pre-initialization state (admin/admin with mandatory password change)
+router.post(
+  '/reset-platform',
+  authenticate,
+  requireRole('administrator'),
+  (req: Request, res: Response) => {
+    const confirmation = typeof req.body?.confirmation === 'string' ? req.body.confirmation.trim() : '';
+    if (confirmation !== 'RESET') {
+      res.status(400).json({
+        error: 'Confirmarea este obligatorie. Introduceți exact textul "RESET" pentru a șterge și reseta platforma.',
+      });
+      return;
+    }
+
+    try {
+      resetEntirePlatform();
+      res.clearCookie('stocgest_token');
+      res.json({
+        ok: true,
+        reset: true,
+        message:
+          'Platforma a fost resetată complet. Autentificați-vă cu utilizator "admin" și parolă "admin" pentru a porni inițializarea.',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Eroare la resetarea platformei.';
+      res.status(500).json({ error: msg });
+    }
+  }
+);
 
 export default router;

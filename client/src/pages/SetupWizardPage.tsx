@@ -18,10 +18,18 @@ import {
   X,
   Check,
   Wand2,
+  Mail,
+  ClipboardCheck,
+  ShieldAlert,
+  LogOut,
+  Copy,
 } from 'lucide-react';
 import { apiFetch, ApiError, setStoredToken } from '../api/client';
 import { BarcodeFormat, PastelColor, User, UserRole } from '../types';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
+import { PasswordStrengthInput } from '../components/PasswordStrengthInput';
+import { checkStrongPassword } from '../utils/password';
 
 interface DraftBuilding {
   id?: number;
@@ -48,7 +56,8 @@ interface DraftResponsible {
   email: string;
   department: string;
   role: UserRole;
-  password: string;
+  building_code: string;
+  warehouse_type_code: string;
 }
 
 interface DraftWarehouse {
@@ -63,9 +72,27 @@ interface DraftWarehouse {
   verifier_usernames: string[];
 }
 
+interface CreatedAccountSummary {
+  username: string;
+  email: string;
+  full_name: string;
+  role: string;
+  generated_password: string;
+  email_status: 'sent_smtp' | 'queued_local';
+  email_note: string;
+}
+
 interface SetupConfigResponse {
   setup_completed: boolean;
   has_admin: boolean;
+  admin_must_change_password?: boolean;
+  current_admin?: {
+    id: number;
+    username: string;
+    full_name: string;
+    email: string;
+    department: string;
+  } | null;
   settings: Record<string, string>;
   buildings: DraftBuilding[];
   warehouse_types: DraftWarehouseType[];
@@ -88,6 +115,8 @@ interface SetupConfigResponse {
     full_name: string;
     department: string;
     role: UserRole;
+    building_code?: string | null;
+    warehouse_type_code?: string | null;
   }>;
 }
 
@@ -107,7 +136,7 @@ const COLOR_OPTIONS: Array<{ value: PastelColor; label: string; badgeClass: stri
 ];
 
 const STEPS = [
-  { id: 1, title: 'Instituție & Adresă', short: 'Instituție', icon: Building2 },
+  { id: 1, title: 'Securitate & Instituție', short: 'Instituție', icon: Building2 },
   { id: 2, title: 'Pavilioane / Clădiri', short: 'Pavilioane', icon: MapPin },
   { id: 3, title: 'Tipuri de gestiuni', short: 'Tipuri gestiuni', icon: Layers },
   { id: 4, title: 'Responsabili & Conturi', short: 'Responsabili', icon: Users },
@@ -115,19 +144,50 @@ const STEPS = [
   { id: 6, title: 'Coduri bare & Finalizare', short: 'Finalizare', icon: CheckCircle2 },
 ];
 
+function roleLabel(role: UserRole | string): string {
+  switch (role) {
+    case 'administrator':
+      return 'Administrator';
+    case 'gestionar':
+      return 'Gestionar';
+    case 'verificator':
+      return 'Verificator';
+    case 'administrator_cladire':
+    case 'utilizator':
+    default:
+      return 'Administrator clădire';
+  }
+}
+
 export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
   isInitialInstall,
   onClose,
   onCompleted,
 }) => {
   const { isDark, toggleTheme } = useTheme();
+  const { logout } = useAuth();
   const [step, setStep] = useState(1);
+  const [attemptedSteps, setAttemptedSteps] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasAdmin, setHasAdmin] = useState(!isInitialInstall);
+  const [hasAdmin, setHasAdmin] = useState(true);
+  const [mustChangeAdminPass, setMustChangeAdminPass] = useState(isInitialInstall);
+  const [completedSummary, setCompletedSummary] = useState<{
+    token?: string | null;
+    user?: User | null;
+    accounts: CreatedAccountSummary[];
+  } | null>(null);
+  const [copiedUser, setCopiedUser] = useState<string | null>(null);
 
-  // Step 1: Institution & Address
+  // Step 1: Mandatory Admin Security + Institution & Address
+  const [adminFullName, setAdminFullName] = useState('Administrator Sistem');
+  const [adminUsername, setAdminUsername] = useState('admin');
+  const [adminEmail, setAdminEmail] = useState('admin@institutie.local');
+  const [adminDept, setAdminDept] = useState('Administrare Sistem');
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+
   const [instName, setInstName] = useState('');
   const [instShort, setInstShort] = useState('StocGest');
   const [instCui, setInstCui] = useState('');
@@ -143,13 +203,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
   // Step 3: Warehouse Types (Tipuri de gestiuni)
   const [warehouseTypes, setWarehouseTypes] = useState<DraftWarehouseType[]>([]);
 
-  // Step 4: Primary Admin (if !hasAdmin) + Responsibles
-  const [adminFullName, setAdminFullName] = useState('Administrator Sistem');
-  const [adminUsername, setAdminUsername] = useState('admin');
-  const [adminEmail, setAdminEmail] = useState('admin@institutie.local');
-  const [adminDept, setAdminDept] = useState('Serviciul IT & Administrare');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [adminConfirm, setAdminConfirm] = useState('');
+  // Step 4: Responsibles (Gestionar, Verificator, Administrator clădire)
   const [responsibles, setResponsibles] = useState<DraftResponsible[]>([]);
 
   // Step 5: Warehouses
@@ -168,6 +222,15 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       try {
         const cfg = await apiFetch<SetupConfigResponse>('/api/setup/config');
         setHasAdmin(cfg.has_admin);
+        setMustChangeAdminPass(Boolean(cfg.admin_must_change_password) || !cfg.has_admin);
+
+        if (cfg.current_admin) {
+          setAdminFullName(cfg.current_admin.full_name || 'Administrator Sistem');
+          setAdminUsername(cfg.current_admin.username || 'admin');
+          setAdminEmail(cfg.current_admin.email || 'admin@institutie.local');
+          setAdminDept(cfg.current_admin.department || 'Administrare Sistem');
+        }
+
         const s = cfg.settings || {};
         setInstName(s.institution_name || '');
         setInstShort(s.institution_short_name || 'StocGest');
@@ -201,7 +264,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
           setBuildings([
             {
               code: 'CORP-A',
-              name: 'Pavilion A — Administrativ',
+              name: 'Pavilion A · Administrativ',
               address: s.institution_address || '',
               floors: 'P+2',
               manager_name: '',
@@ -224,25 +287,25 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
           setWarehouseTypes([
             {
               code: 'MAGAZIE',
-              name: 'Magazie centrală & materiale',
+              name: 'Magazie centrală și materiale',
               color_theme: 'mint',
               description: 'Stocuri curente și recepție centralizată',
             },
             {
               code: 'IT_ECHIP',
-              name: 'Echipamente IT & Mijloace fixe',
+              name: 'Echipamente IT și Mijloace fixe',
               color_theme: 'sky',
               description: 'Stații de lucru, imprimante, rețelistică',
             },
             {
               code: 'CONSUMABILE',
-              name: 'Birotică & Consumabile',
+              name: 'Birotică și Consumabile',
               color_theme: 'lavender',
               description: 'Papetărie, dosare și materiale de birou',
             },
             {
               code: 'TEHNIC_PSI',
-              name: 'Întreținere, Tehnic & PSI',
+              name: 'Întreținere, Tehnic și PSI',
               color_theme: 'peach',
               description: 'Piese tehnice, materiale întreținere și PSI',
             },
@@ -250,15 +313,18 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
         }
 
         setResponsibles(
-          cfg.responsibles.map((r) => ({
-            id: r.id,
-            username: r.username,
-            full_name: r.full_name,
-            email: r.email,
-            department: r.department || '',
-            role: r.role,
-            password: '',
-          }))
+          cfg.responsibles
+            .filter((r) => !(r.role === 'administrator' && r.username === cfg.current_admin?.username))
+            .map((r) => ({
+              id: r.id,
+              username: r.username,
+              full_name: r.full_name,
+              email: r.email,
+              department: r.department || '',
+              role: r.role === 'utilizator' ? 'administrator_cladire' : r.role,
+              building_code: r.building_code || '',
+              warehouse_type_code: r.warehouse_type_code || '',
+            }))
         );
 
         setWarehouses(
@@ -282,61 +348,72 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
     })();
   }, []);
 
-  // All candidate manager names (admin + responsibles)
+  const adminPassPolicy = checkStrongPassword(adminNewPassword);
+  const showErr = (stepNum: number) => Boolean(attemptedSteps[stepNum]);
+
   const availableManagers = Array.from(
     new Set(
       [
-        !hasAdmin && adminFullName.trim() ? adminFullName.trim() : '',
+        adminFullName.trim(),
         ...responsibles.map((r) => r.full_name.trim()).filter(Boolean),
       ].filter(Boolean)
     )
   );
 
-  // All verifier accounts (existing or newly added in Step 4)
   const availableVerifiers = responsibles.filter(
     (r) => r.role === 'verificator' && r.username.trim()
   );
 
   const validateStep = (s: number): string | null => {
     if (s === 1) {
+      if (mustChangeAdminPass) {
+        if (!adminFullName.trim() || adminFullName.trim().length < 2) {
+          return 'Introduceți numele complet al Administratorului principal.';
+        }
+        if (!adminEmail.trim() || !adminEmail.includes('@')) {
+          return 'Introduceți o adresă de email validă pentru Administrator.';
+        }
+        if (!adminPassPolicy.valid) {
+          return 'Parola nouă a administratorului trebuie să aibă minim 12 caractere și să conțină litere mari, litere mici, cifre și caractere speciale.';
+        }
+        if (adminNewPassword !== adminConfirmPassword) {
+          return 'Parola nouă și confirmarea parolei Administratorului nu coincid.';
+        }
+      }
       if (instName.trim().length < 2) return 'Introduceți denumirea oficială a instituției.';
       if (instAddress.trim().length < 2) return 'Introduceți adresa sediului principal al instituției.';
     }
     if (s === 2) {
       for (const b of buildings) {
         if (!b.code.trim() || b.name.trim().length < 2) {
-          return 'Fiecare pavilion trebuie să aibă un cod și o denumire (minim 2 caractere).';
+          return 'Completați codul și denumirea pentru fiecare pavilion (câmpurile marcate cu roșu).';
         }
       }
     }
     if (s === 3) {
       for (const wt of warehouseTypes) {
         if (!wt.code.trim() || wt.name.trim().length < 2) {
-          return 'Fiecare tip de gestiune trebuie să aibă un cod și o denumire.';
+          return 'Completați codul și denumirea pentru fiecare tip de gestiune.';
         }
       }
     }
     if (s === 4) {
-      if (!hasAdmin) {
-        if (adminFullName.trim().length < 2) return 'Introduceți numele complet al Administratorului principal.';
-        if (adminUsername.trim().length < 3) return 'Username-ul Administratorului trebuie să aibă minim 3 caractere.';
-        if (!adminEmail.includes('@')) return 'Introduceți o adresă de email validă pentru Administrator.';
-        if (adminPassword.length < 6) return 'Parola Administratorului trebuie să aibă minim 6 caractere.';
-        if (adminPassword !== adminConfirm) return 'Parola și confirmarea parolei Administratorului nu coincid.';
-      }
       for (const r of responsibles) {
-        if (!r.full_name.trim() || !r.username.trim() || !r.email.includes('@')) {
-          return 'Verificați ca toți responsabilii adăugați să aibă nume complet, username și email valid.';
+        if (!r.full_name.trim() || r.username.trim().length < 3 || !r.email.includes('@')) {
+          return 'Completați numele complet, username-ul (min. 3 caractere) și emailul valid pentru toți responsabilii.';
         }
-        if (!r.id && r.password && r.password.length < 6) {
-          return `Parola pentru "${r.full_name}" trebuie să aibă minim 6 caractere (sau lăsați necompletat pentru parola implicită).`;
+        if (r.role === 'gestionar' && warehouseTypes.length > 0 && !r.warehouse_type_code.trim()) {
+          return `Selectați tipul de gestiune din Pasul 3 pentru gestionarul "${r.full_name || 'nou'}".`;
+        }
+        if (r.role === 'administrator_cladire' && buildings.length > 0 && !r.building_code.trim()) {
+          return `Selectați pavilionul / clădirea din Pasul 2 pentru administratorul de clădire "${r.full_name || 'nou'}".`;
         }
       }
     }
     if (s === 5) {
       for (const w of warehouses) {
         if (!w.code.trim() || w.name.trim().length < 2) {
-          return 'Fiecare gestiune trebuie să aibă cod și denumire.';
+          return 'Completați codul și denumirea pentru fiecare gestiune.';
         }
       }
     }
@@ -344,6 +421,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
   };
 
   const goNext = () => {
+    setAttemptedSteps((prev) => ({ ...prev, [step]: true }));
     const err = validateStep(step);
     if (err) {
       setError(err);
@@ -362,6 +440,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
     for (let s = 1; s <= 5; s++) {
       const err = validateStep(s);
       if (err) {
+        setAttemptedSteps((prev) => ({ ...prev, [s]: true }));
         setStep(s);
         setError(err);
         return;
@@ -404,7 +483,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
           email: r.email.trim(),
           department: r.department.trim(),
           role: r.role,
-          password: r.password,
+          building_code: r.role === 'administrator_cladire' ? r.building_code : '',
+          warehouse_type_code: r.role === 'gestionar' ? r.warehouse_type_code : '',
         })),
         warehouses: warehouses.map((w) => ({
           ...(w.id ? { id: w.id } : {}),
@@ -433,7 +513,14 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
           full_name: adminFullName.trim(),
           email: adminEmail.trim(),
           department: adminDept.trim() || 'Administrare Sistem',
-          password: adminPassword,
+          password: adminNewPassword,
+        };
+      } else if (mustChangeAdminPass || adminNewPassword) {
+        payload.admin_password_change = {
+          new_password: adminNewPassword,
+          full_name: adminFullName.trim(),
+          email: adminEmail.trim(),
+          department: adminDept.trim(),
         };
       }
 
@@ -442,6 +529,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
         message: string;
         token?: string | null;
         user?: User | null;
+        created_accounts?: CreatedAccountSummary[];
       }>('/api/setup/complete', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -450,7 +538,16 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       if (res.token) {
         setStoredToken(res.token);
       }
-      await onCompleted({ token: res.token, user: res.user });
+
+      if (res.created_accounts && res.created_accounts.length > 0) {
+        setCompletedSummary({
+          token: res.token,
+          user: res.user,
+          accounts: res.created_accounts,
+        });
+      } else {
+        await onCompleted({ token: res.token, user: res.user });
+      }
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : 'Eroare la salvarea configurării.');
     } finally {
@@ -462,7 +559,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
     setBuildings([
       {
         code: 'CORP-A',
-        name: 'Pavilion A — Administrativ & Birouri',
+        name: 'Pavilion A · Administrativ și Birouri',
         address: instAddress || 'Sediu principal',
         floors: 'S+P+2',
         manager_name: '',
@@ -470,7 +567,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       },
       {
         code: 'CORP-B',
-        name: 'Pavilion B — IT & Laboratoare',
+        name: 'Pavilion B · IT și Laboratoare',
         address: instAddress || 'Sediu principal',
         floors: 'P+2',
         manager_name: '',
@@ -478,7 +575,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       },
       {
         code: 'ANEXA-T',
-        name: 'Anexa Tehnică & Depozite',
+        name: 'Anexa Tehnică și Depozite',
         address: instAddress || 'Curte tehnică',
         floors: 'P',
         manager_name: '',
@@ -514,16 +611,22 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
     ]);
   };
 
-  const addResponsible = (role: UserRole = 'gestionar') => {
+  const addResponsible = (role: 'gestionar' | 'verificator' | 'administrator_cladire') => {
     setResponsibles((prev) => [
       ...prev,
       {
         username: '',
         full_name: '',
         email: '',
-        department: role === 'verificator' ? 'Comisia de Inventariere' : 'Serviciul Gestiune',
+        department:
+          role === 'verificator'
+            ? 'Comisia de Inventariere'
+            : role === 'gestionar'
+              ? 'Serviciul Gestiune'
+              : 'Administrare Pavilion',
         role,
-        password: '',
+        building_code: role === 'administrator_cladire' ? buildings[0]?.code || '' : '',
+        warehouse_type_code: role === 'gestionar' ? warehouseTypes[0]?.code || '' : '',
       },
     ]);
   };
@@ -564,45 +667,137 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       ? `${(ean13Prefix || '200').padEnd(3, '0')}${String(Math.max(1, Number(nextSeq) || 1)).padStart(9, '0')}X`
       : `${(barcodePrefix || 'INST').toUpperCase()}-${String(Math.max(1, Number(nextSeq) || 1)).padStart(6, '0')}`;
 
+  // Final Confirmation Screen after creating responsibles with automatic passwords & email dispatch
+  if (completedSummary) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-night-bg flex items-center justify-center p-4">
+        <div className="card max-w-2xl w-full p-6 sm:p-8 space-y-5">
+          <div className="flex items-start gap-3">
+            <span className="p-3 rounded-2xl bg-emerald-100/90 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300 shrink-0">
+              <CheckCircle2 className="w-6 h-6" />
+            </span>
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+                Inițializarea platformei a fost finalizată!
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-[#8ea7b2] mt-0.5">
+                Pentru conturile noi de responsabili s-au generat automat parole puternice (14 caractere) și s-au emis notificările pe email.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {completedSummary.accounts.map((acc) => (
+              <div
+                key={acc.username}
+                className="p-3.5 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/80 dark:border-night-border flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="font-semibold flex items-center gap-2">
+                    <span>{acc.full_name}</span>
+                    <span className="badge-sky text-[10px]">{roleLabel(acc.role)}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-[#8ea7b2]">
+                    <span className="font-mono">{acc.username}</span> · {acc.email}
+                  </div>
+                  <div className="text-[11px] text-emerald-700 dark:text-teal-300 flex items-center gap-1">
+                    <Mail className="w-3 h-3" /> {acc.email_note}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-night-card border border-slate-200 dark:border-night-border font-mono text-[11px]">
+                    {acc.generated_password}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          `Utilizator: ${acc.username} | Parolă: ${acc.generated_password}`
+                        );
+                        setCopiedUser(acc.username);
+                        setTimeout(() => setCopiedUser(null), 1800);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="btn-soft py-1.5 px-2.5 text-[11px]"
+                    title="Copiază datele de acces"
+                  >
+                    {copiedUser === acc.username ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              onClick={() => onCompleted({ token: completedSummary.token, user: completedSummary.user })}
+              className="btn-primary px-6"
+            >
+              Intră în platforma StocGest <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-night-bg text-slate-800 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-night-bg text-slate-800 dark:text-[#e6f0f2] flex flex-col">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-white/90 dark:bg-night-surface/90 backdrop-blur-md border-b border-slate-200/80 dark:border-night-border px-4 sm:px-8 py-3.5">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-sky-100 dark:bg-[#103042] text-sky-700 dark:text-teal-300 flex items-center justify-center border border-sky-200/70 dark:border-teal-400/20">
               <Wand2 className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-                  StocGest · Asistent instalare & configurare platformă
+                  StocGest · Asistent instalare și configurare platformă
                 </h1>
                 <span className={isInitialInstall ? 'badge-mint text-[10px]' : 'badge-lavender text-[10px]'}>
                   {isInitialInstall ? 'Inițializare platformă' : 'Configurare structură'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
-                Pasul {step} din {STEPS.length} — {STEPS[step - 1].title}
+              <p className="text-[11px] text-slate-400 dark:text-[#7c96a1]">
+                Pasul {step} din {STEPS.length} · {STEPS[step - 1].title}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button onClick={toggleTheme} className="btn-soft text-xs py-1.5 px-3">
+            <button
+              onClick={toggleTheme}
+              className="btn-icon-theme"
+              title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+              aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+            >
               {isDark ? (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400" /> Mod Zi
-                </>
+                <Sun className="w-4 h-4 text-amber-300" />
               ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-violet-500" /> Mod Night
-                </>
+                <Moon className="w-4 h-4 text-violet-500" />
               )}
             </button>
-            {onClose && (
-              <button onClick={onClose} className="btn-soft text-xs py-1.5 px-3">
+            {onClose ? (
+              <button onClick={onClose} className="btn-soft text-xs py-2 px-3">
                 <X className="w-3.5 h-3.5" /> Înapoi la platformă
+              </button>
+            ) : (
+              <button
+                onClick={logout}
+                className="btn-soft text-xs py-2 px-3 text-rose-600 dark:text-rose-300"
+                title="Deconectare"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Ieșire
               </button>
             )}
           </div>
@@ -629,18 +824,18 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                   }}
                   className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition text-xs ${
                     isCurrent
-                      ? 'bg-sky-100/90 dark:bg-sky-900/50 text-sky-900 dark:text-sky-100 font-semibold ring-1 ring-sky-300 dark:ring-sky-700'
+                      ? 'bg-sky-100/90 dark:bg-[#103042] text-sky-900 dark:text-teal-200 font-semibold ring-1 ring-sky-300 dark:ring-teal-400/40'
                       : isDone
-                        ? 'bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80'
-                        : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100/60 dark:hover:bg-night-surface'
+                        ? 'bg-emerald-50/80 dark:bg-[#0f332c] text-emerald-800 dark:text-teal-200 hover:bg-emerald-100/80'
+                        : 'text-slate-400 dark:text-[#6e8a95] hover:bg-slate-100/60 dark:hover:bg-night-surface'
                   }`}
                 >
                   <span
                     className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
                       isCurrent
-                        ? 'bg-sky-600 text-white'
+                        ? 'bg-sky-600 dark:bg-teal-400 text-white dark:text-[#061215]'
                         : isDone
-                          ? 'bg-emerald-500 text-white'
+                          ? 'bg-emerald-500 dark:bg-teal-500 text-white dark:text-[#061215]'
                           : 'bg-slate-100 dark:bg-night-surface text-slate-400'
                     }`}
                   >
@@ -654,7 +849,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
         </div>
 
         {error && (
-          <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-4 py-3 text-xs text-rose-700 dark:text-rose-200 font-medium">
+          <div className="rounded-xl bg-rose-50 dark:bg-[#3a1822] border border-rose-200 dark:border-rose-500/35 px-4 py-3 text-xs text-rose-700 dark:text-rose-200 font-medium">
             {error}
           </div>
         )}
@@ -666,112 +861,203 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
         ) : (
           <div className="card p-5 sm:p-7 space-y-6">
             {/* ============================================================= */}
-            {/* STEP 1: INSTITUTION IDENTITY & ADDRESS                        */}
+            {/* STEP 1: MANDATORY ADMIN PASSWORD CHANGE + INSTITUTION         */}
             {/* ============================================================= */}
             {step === 1 && (
-              <div className="space-y-5">
-                <div className="flex items-start gap-3">
-                  <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">
-                    <Building2 className="w-5 h-5" />
-                  </span>
-                  <div>
-                    <h2 className="text-lg font-semibold">Date instituție & Adresă sediu</h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Aceste informații apar în antetul platformei, pe etichete și pe Procesele-Verbale de inventariere.
-                    </p>
-                  </div>
-                </div>
+              <div className="space-y-6">
+                {mustChangeAdminPass && (
+                  <div className="p-5 rounded-2xl bg-amber-50/80 dark:bg-[#241e12] border border-amber-200 dark:border-amber-400/35 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <span className="p-2 rounded-xl bg-amber-100 dark:bg-[#3b2a14] text-amber-700 dark:text-amber-300 shrink-0">
+                        <ShieldAlert className="w-5 h-5" />
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-semibold text-amber-950 dark:text-amber-200">
+                          Schimbare obligatorie parolă Administrator (cont inițial <span className="font-mono">{adminUsername}</span>)
+                        </h3>
+                        <p className="text-xs text-amber-800/90 dark:text-amber-200/80 mt-0.5">
+                          Pentru a securiza platforma la prima inițializare, parola implicită <span className="font-mono font-semibold">admin</span> trebuie înlocuită cu o parolă puternică (minim 12 caractere cu majuscule, minuscule, cifre și caractere speciale).
+                        </p>
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium mb-1">Denumire oficială instituție *</label>
-                    <input
-                      type="text"
-                      value={instName}
-                      onChange={(e) => setInstName(e.target.value)}
-                      placeholder="ex. Primăria Municipiului / Spitalul Clinic / Universitatea..."
-                      className="input-field"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Acronim / Nume scurt</label>
-                    <input
-                      type="text"
-                      value={instShort}
-                      onChange={(e) => setInstShort(e.target.value)}
-                      placeholder="ex. StocGest"
-                      className="input-field"
-                    />
-                  </div>
-                </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium mb-1">Nume Administrator *</label>
+                        <input
+                          type="text"
+                          value={adminFullName}
+                          onChange={(e) => setAdminFullName(e.target.value)}
+                          className={`input-field text-xs ${
+                            showErr(1) && adminFullName.trim().length < 2 ? 'input-field-error' : ''
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium mb-1">Email Administrator *</label>
+                        <input
+                          type="email"
+                          value={adminEmail}
+                          onChange={(e) => setAdminEmail(e.target.value)}
+                          className={`input-field text-xs ${
+                            showErr(1) && (!adminEmail.trim() || !adminEmail.includes('@'))
+                              ? 'input-field-error'
+                              : ''
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium mb-1">Departament</label>
+                        <input
+                          type="text"
+                          value={adminDept}
+                          onChange={(e) => setAdminDept(e.target.value)}
+                          className="input-field text-xs"
+                        />
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium mb-1">Adresa sediului principal *</label>
-                    <input
-                      type="text"
-                      value={instAddress}
-                      onChange={(e) => setInstAddress(e.target.value)}
-                      placeholder="Str., nr., sector / clădire"
-                      className="input-field"
-                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                      <PasswordStrengthInput
+                        label="Parolă nouă Administrator"
+                        required
+                        value={adminNewPassword}
+                        onChange={setAdminNewPassword}
+                        onGenerated={(pwd) => setAdminConfirmPassword(pwd)}
+                        error={showErr(1) && !adminPassPolicy.valid}
+                      />
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium">Confirmă parola nouă *</label>
+                        <input
+                          type="password"
+                          value={adminConfirmPassword}
+                          onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                          placeholder="Repetați noua parolă"
+                          className={`input-field font-mono text-xs ${
+                            showErr(1) &&
+                            (!adminConfirmPassword || adminConfirmPassword !== adminNewPassword)
+                              ? 'input-field-error'
+                              : ''
+                          }`}
+                        />
+                        {showErr(1) && adminConfirmPassword && adminConfirmPassword !== adminNewPassword && (
+                          <p className="text-[11px] text-rose-600 dark:text-rose-300">
+                            Parolele nu coincid.
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Localitate / Județ</label>
-                    <input
-                      type="text"
-                      value={instCity}
-                      onChange={(e) => setInstCity(e.target.value)}
-                      placeholder="ex. București / Cluj-Napoca"
-                      className="input-field"
-                    />
-                  </div>
-                </div>
+                )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium mb-1">CUI / CIF</label>
-                    <input
-                      type="text"
-                      value={instCui}
-                      onChange={(e) => setInstCui(e.target.value)}
-                      placeholder="ex. RO12345678"
-                      className="input-field font-mono"
-                    />
+                <div className="space-y-5">
+                  <div className="flex items-start gap-3">
+                    <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-[#103042] text-sky-700 dark:text-teal-300">
+                      <Building2 className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <h2 className="text-lg font-semibold">Date instituție și Adresă sediu</h2>
+                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                        Aceste informații apar în antetul platformei, pe etichete și pe Procesele-Verbale de inventariere.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Telefon administrație</label>
-                    <input
-                      type="text"
-                      value={instPhone}
-                      onChange={(e) => setInstPhone(e.target.value)}
-                      placeholder="ex. 021-310-0000"
-                      className="input-field"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Email oficial</label>
-                    <input
-                      type="email"
-                      value={instEmail}
-                      onChange={(e) => setInstEmail(e.target.value)}
-                      placeholder="secretariat@institutie.ro"
-                      className="input-field"
-                    />
-                  </div>
-                </div>
 
-                <div>
-                  <label className="block text-xs font-medium mb-1">
-                    Conducător instituție / Director (pentru antet Procese-Verbale)
-                  </label>
-                  <input
-                    type="text"
-                    value={instDirector}
-                    onChange={(e) => setInstDirector(e.target.value)}
-                    placeholder="Nume și prenume conducător instituție"
-                    className="input-field sm:max-w-md"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium mb-1">Denumire oficială instituție *</label>
+                      <input
+                        type="text"
+                        value={instName}
+                        onChange={(e) => setInstName(e.target.value)}
+                        placeholder="ex. U.M. 01482 / Primăria Municipiului / Spitalul Clinic..."
+                        className={`input-field ${
+                          showErr(1) && instName.trim().length < 2 ? 'input-field-error' : ''
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1">Acronim / Nume scurt</label>
+                      <input
+                        type="text"
+                        value={instShort}
+                        onChange={(e) => setInstShort(e.target.value)}
+                        placeholder="ex. StocGest"
+                        className="input-field"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium mb-1">Adresa sediului principal *</label>
+                      <input
+                        type="text"
+                        value={instAddress}
+                        onChange={(e) => setInstAddress(e.target.value)}
+                        placeholder="Str., nr., sector / clădire"
+                        className={`input-field ${
+                          showErr(1) && instAddress.trim().length < 2 ? 'input-field-error' : ''
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1">Localitate / Județ</label>
+                      <input
+                        type="text"
+                        value={instCity}
+                        onChange={(e) => setInstCity(e.target.value)}
+                        placeholder="ex. București / Iași"
+                        className="input-field"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium mb-1">CUI / CIF</label>
+                      <input
+                        type="text"
+                        value={instCui}
+                        onChange={(e) => setInstCui(e.target.value)}
+                        placeholder="ex. RO12345678"
+                        className="input-field font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1">Telefon administrație</label>
+                      <input
+                        type="text"
+                        value={instPhone}
+                        onChange={(e) => setInstPhone(e.target.value)}
+                        placeholder="ex. 021-310-0000"
+                        className="input-field"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1">Email oficial</label>
+                      <input
+                        type="email"
+                        value={instEmail}
+                        onChange={(e) => setInstEmail(e.target.value)}
+                        placeholder="secretariat@institutie.ro"
+                        className="input-field"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1">
+                      Conducător instituție / Comandant / Director (pentru antet Procese-Verbale)
+                    </label>
+                    <input
+                      type="text"
+                      value={instDirector}
+                      onChange={(e) => setInstDirector(e.target.value)}
+                      placeholder="Nume și prenume conducător instituție"
+                      className="input-field sm:max-w-md"
+                    />
+                  </div>
                 </div>
               </div>
             )}
@@ -783,13 +1069,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                    <span className="p-2.5 rounded-xl bg-amber-100 dark:bg-[#3b2a14] text-amber-700 dark:text-amber-300">
                       <MapPin className="w-5 h-5" />
                     </span>
                     <div>
                       <h2 className="text-lg font-semibold">Pavilioane / Corpuri de clădire</h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Definește corpurile, pavilioanele sau punctele de lucru unde se află gestiunile și birourile.
+                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                        Definește corpurile, pavilioanele sau punctele de lucru. Administratorii de clădire de la Pasul 4 vor alege din această listă.
                       </p>
                     </div>
                   </div>
@@ -808,19 +1094,19 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                 </div>
 
                 {buildings.length === 0 ? (
-                  <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-night-border text-center text-xs text-slate-400">
-                    Nu ai adăugat încă niciun pavilion. Poți apăsa „Adaugă pavilion” sau „Șablon 3 pavilioane”.
+                  <div className="p-8 rounded-2xl border border-solid border-slate-200 dark:border-night-border bg-slate-50/70 dark:bg-night-surface/70 text-center text-xs text-slate-400">
+                    Nu ai adăugat încă niciun pavilion. Apasă „Adaugă pavilion” sau „Șablon 3 pavilioane”.
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {buildings.map((b, idx) => (
                       <div
                         key={b.id ?? `new-b-${idx}`}
-                        className="p-4 rounded-2xl bg-slate-50/80 dark:bg-night-surface/70 border border-slate-200/70 dark:border-night-border space-y-3"
+                        className="p-4 rounded-2xl bg-slate-50/80 dark:bg-night-surface/80 border border-slate-200/70 dark:border-night-border space-y-3"
                       >
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Cod *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Cod *</label>
                             <input
                               type="text"
                               value={b.code}
@@ -830,11 +1116,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                 )
                               }
                               placeholder="CORP-A"
-                              className="input-field font-mono text-xs"
+                              className={`input-field font-mono text-xs ${
+                                showErr(2) && !b.code.trim() ? 'input-field-error' : ''
+                              }`}
                             />
                           </div>
                           <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Denumire pavilion *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Denumire pavilion *</label>
                             <input
                               type="text"
                               value={b.name}
@@ -843,12 +1131,14 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
                                 )
                               }
-                              placeholder="Pavilion A — Administrativ"
-                              className="input-field text-xs"
+                              placeholder="Pavilion A · Administrativ"
+                              className={`input-field text-xs ${
+                                showErr(2) && b.name.trim().length < 2 ? 'input-field-error' : ''
+                              }`}
                             />
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Etaje / Zone</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Etaje / Zone</label>
                             <input
                               type="text"
                               value={b.floors}
@@ -862,7 +1152,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Responsabil clădire</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Responsabil clădire</label>
                             <input
                               type="text"
                               value={b.manager_name}
@@ -879,7 +1169,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setBuildings((prev) => prev.filter((_, i) => i !== idx))}
-                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
                               title="Elimină din listă"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -925,13 +1215,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">
+                    <span className="p-2.5 rounded-xl bg-violet-100 dark:bg-[#272042] text-violet-700 dark:text-violet-300">
                       <Layers className="w-5 h-5" />
                     </span>
                     <div>
                       <h2 className="text-lg font-semibold">Tipuri de gestiuni</h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Clasifică gestiunile instituției (ex. Magazie, IT & Mijloace fixe, Consumabile, Obiecte inventar, PSI) cu etichete pastel.
+                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                        Clasifică gestiunile instituției cu etichete pastel. Gestionarii adăugați la Pasul 4 vor selecta tipul de gestiune din această listă.
                       </p>
                     </div>
                   </div>
@@ -947,11 +1237,11 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                     return (
                       <div
                         key={wt.id ?? `new-wt-${idx}`}
-                        className="p-4 rounded-2xl bg-slate-50/80 dark:bg-night-surface/70 border border-slate-200/70 dark:border-night-border"
+                        className="p-4 rounded-2xl bg-slate-50/80 dark:bg-night-surface/80 border border-slate-200/70 dark:border-night-border"
                       >
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Cod *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Cod *</label>
                             <input
                               type="text"
                               value={wt.code}
@@ -960,11 +1250,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   prev.map((x, i) => (i === idx ? { ...x, code: e.target.value } : x))
                                 )
                               }
-                              className="input-field font-mono text-xs"
+                              className={`input-field font-mono text-xs ${
+                                showErr(3) && !wt.code.trim() ? 'input-field-error' : ''
+                              }`}
                             />
                           </div>
                           <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Denumire tip *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Denumire tip *</label>
                             <input
                               type="text"
                               value={wt.name}
@@ -974,11 +1266,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                 )
                               }
                               placeholder="ex. Obiecte de inventar"
-                              className="input-field text-xs"
+                              className={`input-field text-xs ${
+                                showErr(3) && wt.name.trim().length < 2 ? 'input-field-error' : ''
+                              }`}
                             />
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Culoare pastel</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Culoare pastel</label>
                             <select
                               value={wt.color_theme}
                               onChange={(e) =>
@@ -1000,7 +1294,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </select>
                           </div>
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Descriere scurtă</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Descriere scurtă</label>
                             <input
                               type="text"
                               value={wt.description}
@@ -1021,7 +1315,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                               onClick={() =>
                                 setWarehouseTypes((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1041,233 +1335,295 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
             )}
 
             {/* ============================================================= */}
-            {/* STEP 4: PRIMARY ADMIN & RESPONSIBLES                          */}
+            {/* STEP 4: RESPONSIBLES (AUTO PASSWORD + EMAIL, DISTINCT ROLES)  */}
             {/* ============================================================= */}
             {step === 4 && (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                    <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300">
                       <Users className="w-5 h-5" />
                     </span>
                     <div>
-                      <h2 className="text-lg font-semibold">Responsabili, Gestionari & Verificatori</h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Configurează conturile inițiale ale responsabililor. Aceștia vor putea fi alocați direct pe gestiuni în pasul următor.
+                      <h2 className="text-lg font-semibold">
+                        Responsabili: Gestionari, Verificatori & Administratori clădire
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                        Adaugă responsabilii platformei. Gestionarii aleg tipul de gestiune din Pasul 3, iar Administratorii de clădire aleg pavilionul din Pasul 2.
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => addResponsible('gestionar')}
-                      className="btn-pastel-sky text-xs"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Gestionar nou
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => addResponsible('verificator')}
-                      className="btn-pastel-mint text-xs"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Verificator nou
-                    </button>
-                  </div>
                 </div>
 
-                {/* Primary Admin creation (only on fresh install without admin) */}
-                {!hasAdmin && (
-                  <div className="p-4 rounded-2xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200/80 dark:border-violet-800/70 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-violet-900 dark:text-violet-200">
-                      <ShieldCheck className="w-4 h-4" /> Cont Administrator Principal (obligatoriu la instalare)
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-medium mb-1">Nume complet *</label>
-                        <input
-                          type="text"
-                          value={adminFullName}
-                          onChange={(e) => setAdminFullName(e.target.value)}
-                          className="input-field text-xs"
-                        />
+                {/* Automatic password + email info banner */}
+                <div className="rounded-xl p-3.5 bg-sky-50/80 dark:bg-[#102633] border border-sky-200/80 dark:border-sky-500/30 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2.5">
+                  <Mail className="w-4 h-4 shrink-0 mt-0.5 text-sky-600 dark:text-teal-300" />
+                  <span>
+                    <strong>Generare automată parole:</strong> Nu se introduce parolă manual pentru conturile noi. La finalizare, sistemul generează automat câte o parolă puternică (14 caractere) pentru fiecare responsabil și o transmite pe adresa de email introdusă.
+                  </span>
+                </div>
+
+                {/* 3 Distinct Role Action Buttons */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => addResponsible('gestionar')}
+                    className="btn-pastel-sky py-3 px-4 justify-start text-left"
+                  >
+                    <span className="p-1.5 rounded-lg bg-white/70 dark:bg-night-card/80">
+                      <WarehouseIcon className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold flex items-center gap-1">
+                        <Plus className="w-3.5 h-3.5" /> Gestionar nou
                       </div>
-                      <div>
-                        <label className="block text-[11px] font-medium mb-1">Username *</label>
-                        <input
-                          type="text"
-                          value={adminUsername}
-                          onChange={(e) => setAdminUsername(e.target.value)}
-                          className="input-field font-mono text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium mb-1">Email *</label>
-                        <input
-                          type="email"
-                          value={adminEmail}
-                          onChange={(e) => setAdminEmail(e.target.value)}
-                          className="input-field text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium mb-1">Departament</label>
-                        <input
-                          type="text"
-                          value={adminDept}
-                          onChange={(e) => setAdminDept(e.target.value)}
-                          className="input-field text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium mb-1">Parolă (min. 6 car.) *</label>
-                        <input
-                          type="password"
-                          value={adminPassword}
-                          onChange={(e) => setAdminPassword(e.target.value)}
-                          placeholder="Alegeți o parolă sigură"
-                          className="input-field text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium mb-1">Confirmare parolă *</label>
-                        <input
-                          type="password"
-                          value={adminConfirm}
-                          onChange={(e) => setAdminConfirm(e.target.value)}
-                          placeholder="Repetați parola"
-                          className="input-field text-xs"
-                        />
+                      <div className="text-[10px] opacity-80 truncate">
+                        Alege din tipurile de gestiuni (Pas 3)
                       </div>
                     </div>
-                  </div>
-                )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => addResponsible('verificator')}
+                    className="btn-pastel-mint py-3 px-4 justify-start text-left"
+                  >
+                    <span className="p-1.5 rounded-lg bg-white/70 dark:bg-night-card/80">
+                      <ClipboardCheck className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold flex items-center gap-1">
+                        <Plus className="w-3.5 h-3.5" /> Verificator nou
+                      </div>
+                      <div className="text-[10px] opacity-80 truncate">
+                        Comisie inventariere gestiuni & persoane
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => addResponsible('administrator_cladire')}
+                    className="btn-pastel-peach py-3 px-4 justify-start text-left"
+                  >
+                    <span className="p-1.5 rounded-lg bg-white/70 dark:bg-night-card/80">
+                      <Building2 className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold flex items-center gap-1">
+                        <Plus className="w-3.5 h-3.5" /> Administrator clădire nou
+                      </div>
+                      <div className="text-[10px] opacity-80 truncate">
+                        Alege din pavilioanele create (Pas 2)
+                      </div>
+                    </div>
+                  </button>
+                </div>
 
                 {/* Responsibles list */}
                 {responsibles.length === 0 ? (
-                  <div className="p-6 rounded-2xl border border-dashed border-slate-200 dark:border-night-border text-center text-xs text-slate-400">
-                    Nu ai adăugat încă responsabili suplimentari. Poți adăuga gestionari și verificatori acum sau ulterior din panoul Administrare.
+                  <div className="p-6 rounded-2xl border border-solid border-slate-200 dark:border-night-border bg-slate-50/70 dark:bg-night-surface/70 text-center text-xs text-slate-400">
+                    Nu ai adăugat încă responsabili suplimentari. Alege unul dintre cele 3 roluri de mai sus pentru a adăuga rapid conturi.
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {responsibles.map((r, idx) => (
-                      <div
-                        key={r.id ?? `new-r-${idx}`}
-                        className="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-night-surface/70 border border-slate-200/70 dark:border-night-border"
-                      >
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                          <div className="sm:col-span-3">
-                            <label className="block text-[11px] text-slate-500 mb-1">Nume complet *</label>
-                            <input
-                              type="text"
-                              value={r.full_name}
-                              onChange={(e) =>
-                                setResponsibles((prev) =>
-                                  prev.map((x, i) => (i === idx ? { ...x, full_name: e.target.value } : x))
-                                )
-                              }
-                              placeholder="ex. Ion Popescu"
-                              className="input-field text-xs"
-                            />
+                  <div className="space-y-3">
+                    {responsibles.map((r, idx) => {
+                      const roleBadgeClass =
+                        r.role === 'gestionar'
+                          ? 'badge-sky'
+                          : r.role === 'verificator'
+                            ? 'badge-mint'
+                            : r.role === 'administrator_cladire'
+                              ? 'badge-peach'
+                              : 'badge-lavender';
+
+                      return (
+                        <div
+                          key={r.id ?? `new-r-${idx}`}
+                          className="p-4 rounded-2xl bg-slate-50/80 dark:bg-night-surface/80 border border-slate-200/70 dark:border-night-border space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={roleBadgeClass}>{roleLabel(r.role)}</span>
+                            <div className="flex items-center gap-2">
+                              {!r.id && (
+                                <span className="text-[11px] text-slate-400 dark:text-[#7c96a1] flex items-center gap-1">
+                                  <Mail className="w-3 h-3" /> Parolă auto-generată pe email
+                                </span>
+                              )}
+                              {r.id ? (
+                                <span className="badge-mint text-[10px]">Cont activ</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setResponsibles((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
+                                  title="Elimină responsabil"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <div className="sm:col-span-2">
-                            <label className="block text-[11px] text-slate-500 mb-1">Username *</label>
-                            <input
-                              type="text"
-                              value={r.username}
-                              disabled={Boolean(r.id)}
-                              onChange={(e) =>
-                                setResponsibles((prev) =>
-                                  prev.map((x, i) => (i === idx ? { ...x, username: e.target.value } : x))
-                                )
-                              }
-                              placeholder="ion.popescu"
-                              className="input-field font-mono text-xs disabled:opacity-60"
-                            />
-                          </div>
-                          <div className="sm:col-span-2">
-                            <label className="block text-[11px] text-slate-500 mb-1">Email *</label>
-                            <input
-                              type="email"
-                              value={r.email}
-                              disabled={Boolean(r.id)}
-                              onChange={(e) =>
-                                setResponsibles((prev) =>
-                                  prev.map((x, i) => (i === idx ? { ...x, email: e.target.value } : x))
-                                )
-                              }
-                              placeholder="ion@inst.ro"
-                              className="input-field text-xs disabled:opacity-60"
-                            />
-                          </div>
-                          <div className="sm:col-span-2">
-                            <label className="block text-[11px] text-slate-500 mb-1">Rol</label>
-                            <select
-                              value={r.role}
-                              disabled={Boolean(r.id)}
-                              onChange={(e) =>
-                                setResponsibles((prev) =>
-                                  prev.map((x, i) =>
-                                    i === idx ? { ...x, role: e.target.value as UserRole } : x
-                                  )
-                                )
-                              }
-                              className="input-field text-xs disabled:opacity-60"
-                            >
-                              <option value="gestionar">Gestionar</option>
-                              <option value="verificator">Verificator</option>
-                              <option value="administrator">Administrator</option>
-                              <option value="utilizator">Utilizator</option>
-                            </select>
-                          </div>
-                          <div className="sm:col-span-2">
-                            <label className="block text-[11px] text-slate-500 mb-1">
-                              {r.id ? 'Departament' : 'Parolă inițială'}
-                            </label>
-                            {r.id ? (
+
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                            <div className="sm:col-span-3">
+                              <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                                Nume complet *
+                              </label>
                               <input
                                 type="text"
-                                value={r.department}
+                                value={r.full_name}
                                 onChange={(e) =>
                                   setResponsibles((prev) =>
                                     prev.map((x, i) =>
-                                      i === idx ? { ...x, department: e.target.value } : x
+                                      i === idx ? { ...x, full_name: e.target.value } : x
                                     )
                                   )
                                 }
-                                className="input-field text-xs"
+                                placeholder="ex. Ion Popescu"
+                                className={`input-field text-xs ${
+                                  showErr(4) && !r.full_name.trim() ? 'input-field-error' : ''
+                                }`}
                               />
-                            ) : (
+                            </div>
+
+                            <div className="sm:col-span-2">
+                              <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                                Username *
+                              </label>
                               <input
-                                type="password"
-                                value={r.password}
+                                type="text"
+                                value={r.username}
+                                disabled={Boolean(r.id)}
                                 onChange={(e) =>
                                   setResponsibles((prev) =>
-                                    prev.map((x, i) => (i === idx ? { ...x, password: e.target.value } : x))
+                                    prev.map((x, i) =>
+                                      i === idx ? { ...x, username: e.target.value } : x
+                                    )
                                   )
                                 }
-                                placeholder="Implicit: StocGest2026!"
-                                className="input-field text-xs"
+                                placeholder="ion.popescu"
+                                className={`input-field font-mono text-xs disabled:opacity-60 ${
+                                  showErr(4) && r.username.trim().length < 3
+                                    ? 'input-field-error'
+                                    : ''
+                                }`}
                               />
-                            )}
-                          </div>
-                          <div className="sm:col-span-1 flex justify-end">
-                            {r.id ? (
-                              <span className="badge-mint text-[10px]">Activ</span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setResponsibles((prev) => prev.filter((_, i) => i !== idx))
+                            </div>
+
+                            <div className="sm:col-span-3">
+                              <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                                Email (pentru trimitere parolă) *
+                              </label>
+                              <input
+                                type="email"
+                                value={r.email}
+                                disabled={Boolean(r.id)}
+                                onChange={(e) =>
+                                  setResponsibles((prev) =>
+                                    prev.map((x, i) =>
+                                      i === idx ? { ...x, email: e.target.value } : x
+                                    )
+                                  )
                                 }
-                                className="p-2 rounded-xl text-slate-400 hover:text-rose-600"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
+                                placeholder="ion.popescu@institutie.ro"
+                                className={`input-field text-xs disabled:opacity-60 ${
+                                  showErr(4) && (!r.email.trim() || !r.email.includes('@'))
+                                    ? 'input-field-error'
+                                    : ''
+                                }`}
+                              />
+                            </div>
+
+                            {/* Contextual assignment dropdown based on role */}
+                            <div className="sm:col-span-4">
+                              {r.role === 'gestionar' ? (
+                                <>
+                                  <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                                    Tip gestiune (din Pasul 3) *
+                                  </label>
+                                  <select
+                                    value={r.warehouse_type_code}
+                                    onChange={(e) =>
+                                      setResponsibles((prev) =>
+                                        prev.map((x, i) =>
+                                          i === idx
+                                            ? { ...x, warehouse_type_code: e.target.value }
+                                            : x
+                                        )
+                                      )
+                                    }
+                                    className={`input-field text-xs ${
+                                      showErr(4) &&
+                                      warehouseTypes.length > 0 &&
+                                      !r.warehouse_type_code.trim()
+                                        ? 'input-field-error'
+                                        : ''
+                                    }`}
+                                  >
+                                    <option value="">Selectează tipul de gestiune...</option>
+                                    {warehouseTypes.map((wt) => (
+                                      <option key={wt.code} value={wt.code}>
+                                        {wt.code} · {wt.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </>
+                              ) : r.role === 'administrator_cladire' ? (
+                                <>
+                                  <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                                    Pavilion / Clădire (din Pasul 2) *
+                                  </label>
+                                  <select
+                                    value={r.building_code}
+                                    onChange={(e) =>
+                                      setResponsibles((prev) =>
+                                        prev.map((x, i) =>
+                                          i === idx ? { ...x, building_code: e.target.value } : x
+                                        )
+                                      )
+                                    }
+                                    className={`input-field text-xs ${
+                                      showErr(4) && buildings.length > 0 && !r.building_code.trim()
+                                        ? 'input-field-error'
+                                        : ''
+                                    }`}
+                                  >
+                                    <option value="">Selectează pavilionul / clădirea...</option>
+                                    {buildings.map((b) => (
+                                      <option key={b.code} value={b.code}>
+                                        {b.code} · {b.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </>
+                              ) : (
+                                <>
+                                  <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                                    Comisie / Compartiment
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={r.department}
+                                    onChange={(e) =>
+                                      setResponsibles((prev) =>
+                                        prev.map((x, i) =>
+                                          i === idx ? { ...x, department: e.target.value } : x
+                                        )
+                                      )
+                                    }
+                                    placeholder="Comisia de Inventariere"
+                                    className="input-field text-xs"
+                                  />
+                                </>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1280,12 +1636,12 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">
+                    <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-[#103042] text-sky-700 dark:text-teal-300">
                       <WarehouseIcon className="w-5 h-5" />
                     </span>
                     <div>
-                      <h2 className="text-lg font-semibold">Gestiuni inițiale, Pavilioane & Responsabili</h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <h2 className="text-lg font-semibold">Gestiuni inițiale, Pavilioane și Responsabili</h2>
+                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
                         Asociază fiecare gestiune cu un pavilion, un tip de gestiune, responsabilul (gestionarul) și verificatorii arondați.
                       </p>
                     </div>
@@ -1296,7 +1652,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                 </div>
 
                 {warehouses.length === 0 ? (
-                  <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-night-border text-center text-xs text-slate-400">
+                  <div className="p-8 rounded-2xl border border-solid border-slate-200 dark:border-night-border bg-slate-50/70 dark:bg-night-surface/70 text-center text-xs text-slate-400">
                     Nu ai definit încă gestiuni. Apasă „Adaugă gestiune” pentru a crea prima gestiune a instituției.
                   </div>
                 ) : (
@@ -1304,11 +1660,11 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                     {warehouses.map((w, idx) => (
                       <div
                         key={w.id ?? `new-wh-${idx}`}
-                        className="p-4 rounded-2xl bg-slate-50/80 dark:bg-night-surface/70 border border-slate-200/70 dark:border-night-border space-y-3"
+                        className="p-4 rounded-2xl bg-slate-50/80 dark:bg-night-surface/80 border border-slate-200/70 dark:border-night-border space-y-3"
                       >
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Cod *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Cod *</label>
                             <input
                               type="text"
                               value={w.code}
@@ -1317,11 +1673,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   prev.map((x, i) => (i === idx ? { ...x, code: e.target.value } : x))
                                 )
                               }
-                              className="input-field font-mono text-xs"
+                              className={`input-field font-mono text-xs ${
+                                showErr(5) && !w.code.trim() ? 'input-field-error' : ''
+                              }`}
                             />
                           </div>
                           <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Denumire gestiune *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Denumire gestiune *</label>
                             <input
                               type="text"
                               value={w.name}
@@ -1331,11 +1689,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                 )
                               }
                               placeholder="ex. Magazie Centrală"
-                              className="input-field text-xs"
+                              className={`input-field text-xs ${
+                                showErr(5) && w.name.trim().length < 2 ? 'input-field-error' : ''
+                              }`}
                             />
                           </div>
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Pavilion</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Pavilion</label>
                             <select
                               value={w.building_code}
                               onChange={(e) =>
@@ -1347,16 +1707,16 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                               }
                               className="input-field text-xs"
                             >
-                              <option value="">— Fără pavilion —</option>
+                              <option value="">Fără pavilion</option>
                               {buildings.map((b) => (
                                 <option key={b.code} value={b.code}>
-                                  {b.code} — {b.name}
+                                  {b.code} · {b.name}
                                 </option>
                               ))}
                             </select>
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 mb-1">Tip gestiune</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Tip gestiune</label>
                             <select
                               value={w.warehouse_type_code}
                               onChange={(e) =>
@@ -1368,7 +1728,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                               }
                               className="input-field text-xs"
                             >
-                              <option value="">— General —</option>
+                              <option value="">General</option>
                               {warehouseTypes.map((wt) => (
                                 <option key={wt.code} value={wt.code}>
                                   {wt.name}
@@ -1377,23 +1737,21 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </select>
                           </div>
                           <div className="sm:col-span-1 flex justify-end">
-                            {!w.id && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setWarehouses((prev) => prev.filter((_, i) => i !== idx))
-                                }
-                                className="p-2 rounded-xl text-slate-400 hover:text-rose-600"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => setWarehouses((prev) => prev.filter((_, i) => i !== idx))}
+                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="block text-[11px] text-slate-500 mb-1">Etaj / Cameră / Zonă</label>
+                            <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                              Cameră / Etaj / Rampă
+                            </label>
                             <input
                               type="text"
                               value={w.room_location}
@@ -1404,12 +1762,14 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   )
                                 )
                               }
-                              placeholder="ex. Parter, Camera P12"
+                              placeholder="ex. Subsol, Camera S04"
                               className="input-field text-xs"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] text-slate-500 mb-1">Responsabil / Gestionar</label>
+                            <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                              Responsabil / Gestionar
+                            </label>
                             <input
                               type="text"
                               list={`managers-list-${idx}`}
@@ -1421,7 +1781,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   )
                                 )
                               }
-                              placeholder="Alege sau scrie responsabilul"
+                              placeholder="Selectează sau scrie nume"
                               className="input-field text-xs"
                             />
                             <datalist id={`managers-list-${idx}`}>
@@ -1431,7 +1791,9 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </datalist>
                           </div>
                           <div>
-                            <label className="block text-[11px] text-slate-500 mb-1">Descriere</label>
+                            <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                              Descriere scurtă
+                            </label>
                             <input
                               type="text"
                               value={w.description}
@@ -1442,36 +1804,33 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   )
                                 )
                               }
-                              placeholder="Notă scurtă"
+                              placeholder="Scopul gestiunii..."
                               className="input-field text-xs"
                             />
                           </div>
                         </div>
 
                         {availableVerifiers.length > 0 && (
-                          <div className="pt-1 flex flex-wrap items-center gap-2 text-xs">
-                            <span className="text-[11px] text-slate-500 font-medium">
+                          <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="text-slate-500 dark:text-[#8ea7b2] font-medium">
                               Verificatori arondați:
                             </span>
                             {availableVerifiers.map((v) => {
                               const checked = w.verifier_usernames.includes(v.username);
                               return (
-                                <label
+                                <button
                                   key={v.username}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border cursor-pointer text-[11px] transition ${
+                                  type="button"
+                                  onClick={() => toggleWarehouseVerifier(idx, v.username)}
+                                  className={`px-2.5 py-1 rounded-full border transition text-[11px] ${
                                     checked
-                                      ? 'bg-emerald-100/80 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
-                                      : 'bg-white dark:bg-night-card border-slate-200 dark:border-night-border text-slate-500'
+                                      ? 'bg-emerald-100 dark:bg-[#0f332c] border-emerald-300 dark:border-teal-400/40 text-emerald-800 dark:text-teal-200 font-medium'
+                                      : 'bg-white dark:bg-night-card border-slate-200 dark:border-night-border text-slate-500 dark:text-[#8ea7b2]'
                                   }`}
                                 >
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={() => toggleWarehouseVerifier(idx, v.username)}
-                                    className="rounded"
-                                  />
-                                  <span>{v.full_name || v.username}</span>
-                                </label>
+                                  {checked ? '✓ ' : '+ '}
+                                  {v.full_name || v.username}
+                                </button>
                               );
                             })}
                           </div>
@@ -1484,38 +1843,38 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
             )}
 
             {/* ============================================================= */}
-            {/* STEP 6: BARCODES, POLICIES & FINAL SUMMARY                    */}
+            {/* STEP 6: BARCODE POLICIES & FINAL SUMMARY                      */}
             {/* ============================================================= */}
             {step === 6 && (
               <div className="space-y-6">
                 <div className="flex items-start gap-3">
-                  <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                  <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300">
                     <ScanBarcode className="w-5 h-5" />
                   </span>
                   <div>
-                    <h2 className="text-lg font-semibold">Coduri de bare incrementale, Politici & Sumar final</h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Stabilește formatul codurilor de bare și verifică sumarul înainte de a finaliza configurarea.
+                    <h2 className="text-lg font-semibold">Politici coduri de bare și Sumar final</h2>
+                    <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                      Stabilește formatul incremental al codurilor de bare, politicile de operare și verifică rezumatul configurării înainte de salvare.
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-xs font-medium mb-1">Format implicit</label>
+                    <label className="block text-xs font-medium mb-1">Format implicit cod bare</label>
                     <select
                       value={barcodeFormat}
                       onChange={(e) => setBarcodeFormat(e.target.value as BarcodeFormat)}
                       className="input-field text-xs"
                     >
-                      <option value="CODE128">CODE 128 (Recomandat)</option>
-                      <option value="EAN13">EAN-13 (13 cifre)</option>
+                      <option value="CODE128">CODE 128</option>
+                      <option value="EAN13">EAN-13 (Intern 200-299)</option>
                       <option value="CODE39">CODE 39</option>
                       <option value="QR">QR Code</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium mb-1">Prefix incremental</label>
+                    <label className="block text-xs font-medium mb-1">Prefix alfanumeric</label>
                     <input
                       type="text"
                       value={barcodePrefix}
@@ -1534,7 +1893,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium mb-1">Nr. start secvență</label>
+                    <label className="block text-xs font-medium mb-1">Nr. secvențial start</label>
                     <input
                       type="number"
                       min={1}
@@ -1545,117 +1904,97 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                   </div>
                 </div>
 
-                <div className="px-4 py-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/70 dark:border-sky-800/60 text-xs flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sky-800 dark:text-sky-200">
-                    Exemplu următorul cod generat automat:
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/80 dark:border-night-border flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-500 dark:text-[#8ea7b2]">
+                    Previzualizare următor cod incremental generat:
                   </span>
-                  <span className="font-mono font-bold text-sm text-sky-900 dark:text-sky-100">
+                  <span className="font-mono font-semibold text-sky-700 dark:text-teal-300 bg-white dark:bg-night-card px-3 py-1 rounded-lg border border-slate-200 dark:border-night-border">
                     {previewBarcode}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-night-border cursor-pointer text-xs">
+                <div className="space-y-2.5 text-xs">
+                  <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={allowSelfReg}
                       onChange={(e) => setAllowSelfReg(e.target.checked)}
-                      className="mt-0.5 rounded"
+                      className="rounded"
                     />
-                    <div>
-                      <div className="font-medium">Permite cereri de cont nou (cu aprobare Admin)</div>
-                      <div className="text-[11px] text-slate-400">
-                        Angajații pot solicita acces, iar conturile rămân blocate până la aprobarea Administratorului.
-                      </div>
-                    </div>
+                    <span>Permite înregistrarea de conturi noi (necesită aprobarea unui Administrator)</span>
                   </label>
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-night-border cursor-pointer text-xs">
+                  <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={allowNegStock}
                       onChange={(e) => setAllowNegStock(e.target.checked)}
-                      className="mt-0.5 rounded"
+                      className="rounded"
                     />
-                    <div>
-                      <div className="font-medium">Permite stoc negativ la ieșiri</div>
-                      <div className="text-[11px] text-slate-400">
-                        Implicit dezactivat (recomandat pentru disciplina de gestiune instituțională).
-                      </div>
-                    </div>
+                    <span>Permite stoc negativ la operațiunile de ieșire din gestiune</span>
                   </label>
                 </div>
 
-                {/* Final visual summary */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-night-surface border border-slate-200/80 dark:border-night-border space-y-3">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Sumar configurare platformă
+                {/* Final Configuration Summary */}
+                <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-night-surface border border-slate-200/80 dark:border-night-border space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-teal-300" />
+                    Rezumat configurare platformă
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/60 dark:border-night-border">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/70 dark:border-night-border">
+                      <div className="text-lg font-semibold font-mono">{buildings.length}</div>
                       <div className="text-[11px] text-slate-400">Pavilioane</div>
-                      <div className="text-lg font-bold">{buildings.length}</div>
                     </div>
-                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/60 dark:border-night-border">
+                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/70 dark:border-night-border">
+                      <div className="text-lg font-semibold font-mono">{warehouseTypes.length}</div>
                       <div className="text-[11px] text-slate-400">Tipuri gestiuni</div>
-                      <div className="text-lg font-bold">{warehouseTypes.length}</div>
                     </div>
-                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/60 dark:border-night-border">
+                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/70 dark:border-night-border">
+                      <div className="text-lg font-semibold font-mono">{responsibles.length}</div>
                       <div className="text-[11px] text-slate-400">Responsabili</div>
-                      <div className="text-lg font-bold">
-                        {responsibles.length + (!hasAdmin ? 1 : 0)}
-                      </div>
                     </div>
-                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/60 dark:border-night-border">
+                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/70 dark:border-night-border">
+                      <div className="text-lg font-semibold font-mono">{warehouses.length}</div>
                       <div className="text-[11px] text-slate-400">Gestiuni</div>
-                      <div className="text-lg font-bold">{warehouses.length}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white dark:bg-night-card border border-slate-200/70 dark:border-night-border">
+                      <div className="text-lg font-semibold font-mono">{barcodeFormat}</div>
+                      <div className="text-[11px] text-slate-400">Coduri bare</div>
                     </div>
                   </div>
-                  <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                    <div>
-                      <strong>Instituție:</strong> {instName || '—'} {instCui ? `(${instCui})` : ''}
-                    </div>
-                    <div>
-                      <strong>Adresă:</strong> {instAddress || '—'}
-                      {instCity ? `, ${instCity}` : ''}
-                    </div>
-                    {instDirector && (
-                      <div>
-                        <strong>Director:</strong> {instDirector}
-                      </div>
-                    )}
+                  <div className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                    <strong className="text-slate-800 dark:text-white">{instName}</strong>
+                    {instAddress ? ` · ${instAddress}` : ''}
+                    {instCity ? `, ${instCity}` : ''}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Footer Navigation Buttons */}
-            <div className="pt-4 border-t border-slate-200/70 dark:border-night-border flex items-center justify-between gap-3">
+            {/* Navigation Footer */}
+            <div className="pt-4 border-t border-slate-200/80 dark:border-night-border flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={goPrev}
                 disabled={step === 1 || saving}
-                className="btn-soft text-xs px-4 py-2 disabled:opacity-40"
+                className="btn-soft text-xs"
               >
                 <ChevronLeft className="w-4 h-4" /> Pasul anterior
               </button>
 
               {step < STEPS.length ? (
-                <button type="button" onClick={goNext} className="btn-primary text-xs px-5 py-2.5">
-                  Pasul următor <ChevronRight className="w-4 h-4" />
+                <button type="button" onClick={goNext} className="btn-primary text-xs px-5">
+                  Continuă <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={handleFinish}
                   disabled={saving}
-                  className="btn-primary text-xs px-6 py-2.5"
+                  onClick={handleFinish}
+                  className="btn-primary text-xs px-6"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  {saving
-                    ? 'Se salvează configurația...'
-                    : isInitialInstall
-                      ? 'Finalizează instalarea platformei'
-                      : 'Salvează configurația platformei'}
+                  {saving ? 'Se salvează configurarea...' : 'Finalizează configurarea platformei'}
                 </button>
               )}
             </div>

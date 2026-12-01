@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { db } from '../db/database';
 
-export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'utilizator';
+export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'administrator_cladire' | 'utilizator';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export interface AuthUser {
@@ -14,6 +14,9 @@ export interface AuthUser {
   department: string;
   role: UserRole;
   status: UserStatus;
+  must_change_password?: boolean;
+  building_id?: number | null;
+  warehouse_type_id?: number | null;
 }
 
 declare global {
@@ -50,11 +53,19 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
 
   try {
     const decoded = jwt.verify(token, config.jwtSecret) as unknown as { sub: number };
-    const user = db
+    const row = db
       .prepare(
-        'SELECT id, username, email, full_name, department, role, status FROM users WHERE id = ?'
+        'SELECT id, username, email, full_name, department, role, status, must_change_password, building_id, warehouse_type_id FROM users WHERE id = ?'
       )
-      .get(decoded.sub) as AuthUser | undefined;
+      .get(decoded.sub) as (Omit<AuthUser, 'must_change_password'> & { must_change_password?: number }) | undefined;
+
+    const user: AuthUser | undefined = row
+      ? {
+          ...row,
+          role: row.role === 'utilizator' ? 'administrator_cladire' : row.role,
+          must_change_password: Boolean(row.must_change_password),
+        }
+      : undefined;
 
     if (!user) {
       res.status(401).json({ error: 'Cont inexistent sau sesiune expirată.' });

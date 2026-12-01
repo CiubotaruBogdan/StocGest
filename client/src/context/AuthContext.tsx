@@ -6,6 +6,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   setupCompleted: boolean;
+  adminMustChangePassword: boolean;
   pendingUsersCount: number;
   settings: Record<string, string>;
   canManageStock: boolean;
@@ -21,6 +22,7 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
   setupCompleted: true,
+  adminMustChangePassword: false,
   pendingUsersCount: 0,
   settings: {},
   canManageStock: false,
@@ -36,15 +38,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [setupCompleted, setSetupCompleted] = useState(true);
+  const [adminMustChangePassword, setAdminMustChangePassword] = useState(false);
   const [pendingUsersCount, setPendingUsersCount] = useState(0);
   const [settings, setSettings] = useState<Record<string, string>>({});
 
   const refreshSetupStatus = useCallback(async () => {
     try {
-      const st = await apiFetch<{ setup_completed: boolean }>('/api/setup/status');
+      const st = await apiFetch<{
+        setup_completed: boolean;
+        admin_must_change_password?: boolean;
+      }>('/api/setup/status');
       setSetupCompleted(st.setup_completed);
+      setAdminMustChangePassword(Boolean(st.admin_must_change_password));
     } catch {
       setSetupCompleted(true);
+      setAdminMustChangePassword(false);
     }
   }, []);
 
@@ -102,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         loading,
         setupCompleted,
+        adminMustChangePassword,
         pendingUsersCount,
         settings,
         canManageStock,

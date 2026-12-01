@@ -5,6 +5,12 @@ import { z } from 'zod';
 import { db, getAllSettings } from '../db/database';
 import { config } from '../config';
 import { authenticate, AuthUser, requireRole, signToken } from '../middleware/auth';
+import { formatPasswordPolicyError, validateStrongPassword } from '../utils/password';
+import {
+  dispatchAccountWelcomeEmail,
+  GeneratedAccountEmailResult,
+  generateStrongPassword,
+} from '../utils/mailer';
 
 const router = Router();
 
@@ -32,8 +38,11 @@ const responsibleAccountSchema = z.object({
   full_name: z.string().trim().min(2, 'Numele responsabilului este obligatoriu.').max(120),
   email: z.string().trim().email('Adresa de email este invalidă.'),
   department: z.string().trim().max(120).optional().default(''),
-  role: z.enum(['administrator', 'gestionar', 'verificator', 'utilizator']).default('gestionar'),
-  password: z.string().optional().default(''),
+  role: z
+    .enum(['administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator'])
+    .default('gestionar'),
+  building_code: z.string().trim().max(30).optional().default(''),
+  warehouse_type_code: z.string().trim().max(30).optional().default(''),
 });
 
 const warehouseItemSchema = z.object({
@@ -60,13 +69,21 @@ const completeSetupSchema = z.object({
     institution_email: z.string().trim().max(120).optional().default(''),
     institution_director: z.string().trim().max(120).optional().default(''),
   }),
+  admin_password_change: z
+    .object({
+      new_password: z.string().min(1, 'Introduceți noua parolă a administratorului.').max(120),
+      full_name: z.string().trim().min(2).max(120).optional(),
+      email: z.string().trim().email('Email administrator invalid.').optional(),
+      department: z.string().trim().max(120).optional(),
+    })
+    .optional(),
   admin_account: z
     .object({
       username: z.string().trim().min(3, 'Username administrator minim 3 caractere.').max(50),
       full_name: z.string().trim().min(2, 'Numele administratorului este obligatoriu.').max(120),
       email: z.string().trim().email('Email administrator invalid.'),
       department: z.string().trim().max(120).optional().default('Administrare Sistem'),
-      password: z.string().min(6, 'Parola administratorului trebuie să aibă minim 6 caractere.').max(100),
+      password: z.string().min(12, 'Parola administratorului trebuie să aibă minim 12 caractere.').max(120),
     })
     .optional(),
   buildings: z.array(buildingItemSchema).default([]),
@@ -77,7 +94,12 @@ const completeSetupSchema = z.object({
     .object({
       barcode_default_format: z.enum(['CODE128', 'EAN13', 'CODE39', 'QR']).optional().default('CODE128'),
       barcode_prefix: z.string().trim().min(1).max(20).optional().default('INST'),
-      ean13_prefix: z.string().trim().regex(/^\d{3}$/, 'Prefixul EAN-13 trebuie să aibă exact 3 cifre.').optional().default('200'),
+      ean13_prefix: z
+        .string()
+        .trim()
+        .regex(/^\d{3}$/, 'Prefixul EAN-13 trebuie să aibă exact 3 cifre.')
+        .optional()
+        .default('200'),
       barcode_next_sequence: z.union([z.number(), z.string()]).optional().default(1),
       allow_self_registration: z.boolean().optional().default(true),
       allow_negative_stock: z.boolean().optional().default(false),
@@ -99,7 +121,16 @@ function hasApprovedAdmin(): boolean {
   return Boolean(row);
 }
 
-function getAuthenticatedAdminFromHeader(req: Request): AuthUser | null {
+function hasPendingAdminPasswordChange(): boolean {
+  const row = db
+    .prepare(
+      "SELECT id FROM users WHERE role = 'administrator' AND status = 'approved' AND must_change_password = 1 LIMIT 1"
+    )
+    .get();
+  return Boolean(row);
+}
+
+function getAuthenticatedAdminFromHeader(req: Request): (AuthUser & { must_change_password: boolean }) | null {
   const authHeader = req.headers.authorization;
   const token =
     authHeader && authHeader.startsWith('Bearer ')
@@ -109,14 +140,34 @@ function getAuthenticatedAdminFromHeader(req: Request): AuthUser | null {
   try {
     const decoded = jwt.verify(token, config.jwtSecret) as unknown as { sub: number | string };
     const u = db
-      .prepare('SELECT id, username, email, full_name, department, role, status FROM users WHERE id = ?')
-      .get(Number(decoded.sub)) as AuthUser | undefined;
+      .prepare(
+        'SELECT id, username, email, full_name, department, role, status, must_change_password FROM users WHERE id = ?'
+      )
+      .get(Number(decoded.sub)) as
+      | (Omit<AuthUser, 'must_change_password'> & { must_change_password?: number })
+      | undefined;
     if (u && u.status === 'approved' && u.role === 'administrator') {
-      return u;
+      return { ...u, must_change_password: Boolean(u.must_change_password) };
     }
     return null;
   } catch {
     return null;
+  }
+}
+
+function roleDisplayName(role: string): string {
+  switch (role) {
+    case 'administrator':
+      return 'Administrator Sistem';
+    case 'gestionar':
+      return 'Gestionar';
+    case 'verificator':
+      return 'Verificator (Comisie inventariere)';
+    case 'administrator_cladire':
+    case 'utilizator':
+      return 'Administrator clădire';
+    default:
+      return role;
   }
 }
 
@@ -125,6 +176,7 @@ router.get('/status', (_req: Request, res: Response) => {
   const settings = getAllSettings();
   const completed = settings.setup_completed === 'true';
   const hasAdmin = hasApprovedAdmin();
+  const adminMustChangePassword = hasPendingAdminPasswordChange();
   const counts = {
     users: (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c,
     buildings: (db.prepare('SELECT COUNT(*) as c FROM buildings WHERE is_active = 1').get() as { c: number }).c,
@@ -136,7 +188,8 @@ router.get('/status', (_req: Request, res: Response) => {
   res.json({
     setup_completed: completed,
     has_admin: hasAdmin,
-    institution_name: settings.institution_name || 'StocGest — Gestiune Stocuri',
+    admin_must_change_password: adminMustChangePassword,
+    institution_name: settings.institution_name || 'StocGest · Gestiune Stocuri',
     counts,
   });
 });
@@ -167,13 +220,14 @@ router.get('/structure', authenticate, (_req: Request, res: Response) => {
 });
 
 // Get full configuration for the Installer Walkthrough
-// Public ONLY during initial setup (!setup_completed); once installed, strictly Administrator only
 router.get('/config', (req: Request, res: Response) => {
   const completed = isSetupCompleted();
+  const hasAdmin = hasApprovedAdmin();
   const admin = getAuthenticatedAdminFromHeader(req);
-  if (completed && !admin) {
+
+  if ((completed || hasAdmin) && !admin) {
     res.status(403).json({
-      error: 'Platforma este deja inițializată. Doar un Administrator autentificat poate redeschide asistentul de configurare.',
+      error: 'Autentificați-vă ca Administrator pentru a accesa asistentul de configurare.',
     });
     return;
   }
@@ -214,16 +268,35 @@ router.get('/config', (req: Request, res: Response) => {
 
   const responsibles = db
     .prepare(
-      `SELECT id, username, email, full_name, department, role, status
-       FROM users
-       WHERE status = 'approved'
-       ORDER BY CASE role WHEN 'administrator' THEN 1 WHEN 'gestionar' THEN 2 WHEN 'verificator' THEN 3 ELSE 4 END, full_name ASC`
+      `SELECT u.id, u.username, u.email, u.full_name, u.department, u.role, u.status,
+              b.code as building_code, b.name as building_name,
+              wt.code as warehouse_type_code, wt.name as warehouse_type_name
+       FROM users u
+       LEFT JOIN buildings b ON b.id = u.building_id
+       LEFT JOIN warehouse_types wt ON wt.id = u.warehouse_type_id
+       WHERE u.status = 'approved'
+       ORDER BY CASE u.role
+         WHEN 'administrator' THEN 1
+         WHEN 'gestionar' THEN 2
+         WHEN 'verificator' THEN 3
+         ELSE 4
+       END, u.full_name ASC`
     )
     .all();
 
   res.json({
     setup_completed: completed,
-    has_admin: hasApprovedAdmin(),
+    has_admin: hasAdmin,
+    admin_must_change_password: admin ? admin.must_change_password : hasPendingAdminPasswordChange(),
+    current_admin: admin
+      ? {
+          id: admin.id,
+          username: admin.username,
+          full_name: admin.full_name,
+          email: admin.email,
+          department: admin.department,
+        }
+      : null,
     settings,
     buildings,
     warehouse_types,
@@ -233,12 +306,14 @@ router.get('/config', (req: Request, res: Response) => {
 });
 
 // Complete / apply Installer Walkthrough atomically
-router.post('/complete', (req: Request, res: Response) => {
+router.post('/complete', async (req: Request, res: Response) => {
   const completed = isSetupCompleted();
+  const hasAdmin = hasApprovedAdmin();
   const currentAdmin = getAuthenticatedAdminFromHeader(req);
-  if (completed && !currentAdmin) {
+
+  if ((completed || hasAdmin) && !currentAdmin) {
     res.status(403).json({
-      error: 'Doar un Administrator autentificat poate modifica configurația platformei.',
+      error: 'Autentificați-vă ca Administrator pentru a aplica configurarea platformei.',
     });
     return;
   }
@@ -250,17 +325,58 @@ router.post('/complete', (req: Request, res: Response) => {
   }
 
   const data = parsed.data;
-  const hasAdmin = hasApprovedAdmin();
   if (!hasAdmin && !data.admin_account) {
     res.status(400).json({
-      error: 'La instalarea inițială este obligatorie crearea contului de Administrator principal.',
+      error: 'La instalarea inițială este obligatorie configurarea contului de Administrator principal.',
     });
     return;
   }
 
+  // Enforce strong password on initial admin creation OR mandatory default admin password change
+  if (!hasAdmin && data.admin_account) {
+    const check = validateStrongPassword(data.admin_account.password);
+    if (!check.valid) {
+      res.status(400).json({ error: formatPasswordPolicyError(check) });
+      return;
+    }
+  }
+
+  if (currentAdmin?.must_change_password) {
+    if (!data.admin_password_change?.new_password) {
+      res.status(400).json({
+        error:
+          'La prima inițializare este obligatorie schimbarea parolei implicite a administratorului (minim 12 caractere, majuscule, minuscule, cifre și caractere speciale).',
+      });
+      return;
+    }
+    const check = validateStrongPassword(data.admin_password_change.new_password);
+    if (!check.valid) {
+      res.status(400).json({ error: formatPasswordPolicyError(check) });
+      return;
+    }
+    if (data.admin_password_change.new_password.toLowerCase() === 'admin') {
+      res.status(400).json({ error: 'Noua parolă nu poate fi "admin".' });
+      return;
+    }
+  } else if (data.admin_password_change?.new_password) {
+    const check = validateStrongPassword(data.admin_password_change.new_password);
+    if (!check.valid) {
+      res.status(400).json({ error: formatPasswordPolicyError(check) });
+      return;
+    }
+  }
+
   let createdAdminToken: string | null = null;
   let createdAdminUser: Record<string, unknown> | null = null;
-  let summary = {
+  const newlyCreatedResponsibles: Array<{
+    username: string;
+    email: string;
+    full_name: string;
+    role: string;
+    generatedPassword: string;
+  }> = [];
+
+  const summary = {
     buildings_saved: 0,
     warehouse_types_saved: 0,
     responsibles_created: 0,
@@ -289,25 +405,42 @@ router.post('/complete', (req: Request, res: Response) => {
         upsertSetting.run('allow_negative_stock', data.policies.allow_negative_stock ? 'true' : 'false');
       }
 
-      // 2. Primary Administrator account (first-run install)
+      // 2. Primary Administrator account creation or mandatory password update
       let actorAdminId: number | null = currentAdmin?.id ?? null;
       if (!hasAdmin && data.admin_account) {
         const a = data.admin_account;
         const hash = bcrypt.hashSync(a.password, 10);
         const info = db
           .prepare(
-            `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, approved_at)
-             VALUES (?, ?, ?, ?, ?, 'administrator', 'administrator', 'approved', datetime('now'))`
+            `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, must_change_password, approved_at)
+             VALUES (?, ?, ?, ?, ?, 'administrator', 'administrator', 'approved', 0, datetime('now'))`
           )
           .run(a.username, a.email, a.full_name, a.department || 'Administrare Sistem', hash);
         actorAdminId = info.lastInsertRowid as number;
         const adminRow = db
           .prepare(
-            'SELECT id, username, email, full_name, department, role, status, created_at FROM users WHERE id = ?'
+            'SELECT id, username, email, full_name, department, role, status, must_change_password, created_at FROM users WHERE id = ?'
           )
           .get(actorAdminId) as AuthUser & { created_at: string };
-        createdAdminUser = adminRow as unknown as Record<string, unknown>;
+        createdAdminUser = { ...adminRow, must_change_password: false };
         createdAdminToken = signToken(adminRow);
+      } else if (currentAdmin && data.admin_password_change?.new_password) {
+        const newHash = bcrypt.hashSync(data.admin_password_change.new_password, 10);
+        const nextName = data.admin_password_change.full_name?.trim() || currentAdmin.full_name;
+        const nextEmail = data.admin_password_change.email?.trim() || currentAdmin.email;
+        const nextDept = data.admin_password_change.department?.trim() || currentAdmin.department;
+        db.prepare(
+          `UPDATE users
+           SET password_hash = ?, full_name = ?, email = ?, department = ?, must_change_password = 0, updated_at = datetime('now')
+           WHERE id = ?`
+        ).run(newHash, nextName, nextEmail, nextDept, currentAdmin.id);
+        const updatedRow = db
+          .prepare(
+            'SELECT id, username, email, full_name, department, role, status, created_at FROM users WHERE id = ?'
+          )
+          .get(currentAdmin.id) as AuthUser & { created_at: string };
+        createdAdminUser = { ...updatedRow, must_change_password: false };
+        createdAdminToken = signToken(updatedRow);
       }
 
       // 3. Buildings (Pavilioane)
@@ -372,35 +505,81 @@ router.post('/complete', (req: Request, res: Response) => {
         summary.warehouse_types_saved++;
       });
 
-      // 5. Additional Responsibles (Gestionari / Verificatori / Administratori)
-      const findUser = db.prepare('SELECT id, role FROM users WHERE username = ? OR email = ?');
+      // 5. Additional Responsibles (Gestionar -> tip gestiune din pasul 3, Administrator clădire -> pavilion din pasul 2, Verificator)
+      // Automatically generates a strong password and queues welcome email for each new account
+      const findUser = db.prepare('SELECT id, role FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)');
       const insertResp = db.prepare(`
-        INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, approved_by, approved_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', ?, datetime('now'))
+        INSERT INTO users (
+          username, email, full_name, department, password_hash, role, requested_role,
+          status, must_change_password, building_id, warehouse_type_id, approved_by, approved_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', 1, ?, ?, ?, datetime('now'))
       `);
 
       for (const r of data.responsibles) {
+        const normalizedRole = r.role === 'utilizator' ? 'administrator_cladire' : r.role;
+        const linkedBuildingId =
+          normalizedRole === 'administrator_cladire' && r.building_code
+            ? buildingCodeToId.get(r.building_code.toUpperCase()) ??
+              ((db.prepare('SELECT id FROM buildings WHERE code = ?').get(r.building_code.toUpperCase()) as { id: number } | undefined)?.id ?? null)
+            : null;
+        const linkedWhTypeId =
+          normalizedRole === 'gestionar' && r.warehouse_type_code
+            ? typeCodeToId.get(r.warehouse_type_code.toUpperCase()) ??
+              ((db.prepare('SELECT id FROM warehouse_types WHERE code = ?').get(r.warehouse_type_code.toUpperCase()) as { id: number } | undefined)?.id ?? null)
+            : null;
+
+        // Derive readable department automatically when not filled explicitly
+        let resolvedDept = r.department;
+        if (!resolvedDept && linkedBuildingId) {
+          const bRow = db.prepare('SELECT name FROM buildings WHERE id = ?').get(linkedBuildingId) as { name: string } | undefined;
+          if (bRow) resolvedDept = bRow.name;
+        } else if (!resolvedDept && linkedWhTypeId) {
+          const wtRow = db.prepare('SELECT name FROM warehouse_types WHERE id = ?').get(linkedWhTypeId) as { name: string } | undefined;
+          if (wtRow) resolvedDept = wtRow.name;
+        }
+
         if (r.id) {
-          // Existing user: update department/full_name/role safely (don't overwrite admin's own role)
           db.prepare(
-            `UPDATE users SET full_name = ?, department = ?, updated_at = datetime('now') WHERE id = ?`
-          ).run(r.full_name, r.department, r.id);
+            `UPDATE users
+             SET full_name = ?, department = ?, building_id = ?, warehouse_type_id = ?, updated_at = datetime('now')
+             WHERE id = ?`
+          ).run(r.full_name, resolvedDept, linkedBuildingId, linkedWhTypeId, r.id);
           continue;
         }
+
         const exists = findUser.get(r.username, r.email) as { id: number } | undefined;
         if (exists) continue;
-        const pwd = r.password && r.password.length >= 6 ? r.password : 'StocGest2026!';
-        const hash = bcrypt.hashSync(pwd, 10);
+
+        const generatedPassword = generateStrongPassword(14);
+        const hash = bcrypt.hashSync(generatedPassword, 10);
         insertResp.run(
-          r.username,
-          r.email,
+          r.username.toLowerCase(),
+          r.email.toLowerCase(),
           r.full_name,
-          r.department,
+          resolvedDept,
           hash,
-          r.role,
-          r.role,
+          normalizedRole,
+          normalizedRole,
+          linkedBuildingId,
+          linkedWhTypeId,
           actorAdminId
         );
+
+        // If Administrator clădire is linked to a building with empty manager_name, auto-fill it
+        if (linkedBuildingId) {
+          db.prepare(
+            "UPDATE buildings SET manager_name = ? WHERE id = ? AND (manager_name IS NULL OR TRIM(manager_name) = '')"
+          ).run(r.full_name, linkedBuildingId);
+        }
+
+        newlyCreatedResponsibles.push({
+          username: r.username.toLowerCase(),
+          email: r.email.toLowerCase(),
+          full_name: r.full_name,
+          role: normalizedRole,
+          generatedPassword,
+        });
         summary.responsibles_created++;
       }
 
@@ -416,7 +595,7 @@ router.post('/complete', (req: Request, res: Response) => {
         WHERE id = ?
       `);
       const findVerifierByUsername = db.prepare(
-        "SELECT id FROM users WHERE username = ? AND role = 'verificator' AND status = 'approved'"
+        "SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND role = 'verificator' AND status = 'approved'"
       );
       const insertWhScope = db.prepare(
         'INSERT OR IGNORE INTO verifier_warehouse_scopes (user_id, warehouse_id, assigned_by) VALUES (?, ?, ?)'
@@ -433,13 +612,12 @@ router.post('/complete', (req: Request, res: Response) => {
             ((db.prepare('SELECT id FROM warehouse_types WHERE code = ?').get(w.warehouse_type_code.toUpperCase()) as { id: number } | undefined)?.id ?? null)
           : null;
 
-        // Compose clean readable location string if not explicitly filled
         let computedLocation = w.location;
         if (!computedLocation) {
           const bName = bId
             ? (db.prepare('SELECT name FROM buildings WHERE id = ?').get(bId) as { name: string } | undefined)?.name || ''
             : '';
-          computedLocation = [bName, w.room_location].filter(Boolean).join(' — ');
+          computedLocation = [bName, w.room_location].filter(Boolean).join(' · ');
         }
 
         const existingById = w.id
@@ -477,7 +655,6 @@ router.post('/complete', (req: Request, res: Response) => {
         }
         summary.warehouses_saved++;
 
-        // Assign selected verifiers to this warehouse
         if (w.verifier_usernames && w.verifier_usernames.length > 0) {
           for (const uname of w.verifier_usernames) {
             const verif = findVerifierByUsername.get(uname) as { id: number } | undefined;
@@ -489,13 +666,13 @@ router.post('/complete', (req: Request, res: Response) => {
         }
       }
 
-      // 7. Starter global option 'Categorie' if completely fresh install without global options
+      // 7. Starter global option 'Categorie' if fresh install
       const optCount = (db.prepare('SELECT COUNT(*) as c FROM global_options').get() as { c: number }).c;
       if (optCount === 0) {
         const categories =
           data.warehouse_types.length > 0
             ? data.warehouse_types.map((t) => t.name)
-            : ['IT & Echipamente', 'Birotică & Papetărie', 'Consumabile', 'Obiecte de inventar'];
+            : ['IT și Echipamente', 'Birotică și Papetărie', 'Consumabile', 'Obiecte de inventar'];
         db.prepare(`
           INSERT INTO global_options (code, name, field_type, options_json, unit, default_value, is_required, show_in_table, sort_order)
           VALUES ('categorie', 'Categorie', 'select', ?, '', ?, 1, 1, 1)
@@ -506,10 +683,41 @@ router.post('/complete', (req: Request, res: Response) => {
       upsertSetting.run('setup_completed', 'true');
     })();
 
+    // Dispatch automatic welcome emails with generated passwords for newly created responsibles
+    const createdAccounts: GeneratedAccountEmailResult[] = [];
+    for (const acc of newlyCreatedResponsibles) {
+      const delivery = await dispatchAccountWelcomeEmail({
+        institutionName: data.institution.institution_name,
+        fullName: acc.full_name,
+        username: acc.username,
+        email: acc.email,
+        roleLabel: roleDisplayName(acc.role),
+        generatedPassword: acc.generatedPassword,
+      });
+      createdAccounts.push({
+        username: acc.username,
+        email: acc.email,
+        full_name: acc.full_name,
+        role: acc.role,
+        generated_password: acc.generatedPassword,
+        email_status: delivery.status,
+        email_note: delivery.note,
+      });
+    }
+
+    if (createdAdminToken) {
+      res.cookie('stocgest_token', createdAdminToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: 12 * 60 * 60 * 1000,
+      });
+    }
+
     res.json({
       ok: true,
       message: 'Configurarea platformei StocGest a fost salvată cu succes!',
       summary,
+      created_accounts: createdAccounts,
       token: createdAdminToken,
       user: createdAdminUser,
       settings: getAllSettings(),

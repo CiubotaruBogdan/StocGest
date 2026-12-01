@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
+import bcrypt from 'bcryptjs';
 import { config } from '../config';
 
 const dbDir = path.dirname(config.dbPath);
@@ -24,9 +25,12 @@ export function initDatabase(): void {
       full_name TEXT NOT NULL,
       department TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'utilizator' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
-      requested_role TEXT NOT NULL DEFAULT 'utilizator' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
+      role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
+      requested_role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
+      must_change_password INTEGER NOT NULL DEFAULT 0,
+      building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+      warehouse_type_id INTEGER REFERENCES warehouse_types(id) ON DELETE SET NULL,
       rejection_reason TEXT NOT NULL DEFAULT '',
       approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       approved_at TEXT,
@@ -289,8 +293,17 @@ export function initDatabase(): void {
   const usersTableSql = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
     .get() as { sql?: string } | undefined;
-  if (usersTableSql?.sql && !usersTableSql.sql.includes("'verificator'")) {
+  if (
+    usersTableSql?.sql &&
+    (!usersTableSql.sql.includes("'verificator'") || !usersTableSql.sql.includes("'administrator_cladire'"))
+  ) {
     db.pragma('foreign_keys = OFF');
+    const existingCols = (db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).map(
+      (c) => c.name
+    );
+    const hasMustChange = existingCols.includes('must_change_password');
+    const hasBuilding = existingCols.includes('building_id');
+    const hasWhType = existingCols.includes('warehouse_type_id');
     const migrateUsers = db.transaction(() => {
       db.exec(`
         CREATE TABLE users_new (
@@ -300,9 +313,12 @@ export function initDatabase(): void {
           full_name TEXT NOT NULL,
           department TEXT NOT NULL DEFAULT '',
           password_hash TEXT NOT NULL,
-          role TEXT NOT NULL DEFAULT 'utilizator' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
-          requested_role TEXT NOT NULL DEFAULT 'utilizator' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'utilizator')),
+          role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
+          requested_role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
           status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
+          must_change_password INTEGER NOT NULL DEFAULT 0,
+          building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+          warehouse_type_id INTEGER REFERENCES warehouse_types(id) ON DELETE SET NULL,
           rejection_reason TEXT NOT NULL DEFAULT '',
           approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
           approved_at TEXT,
@@ -310,7 +326,21 @@ export function initDatabase(): void {
           created_at TEXT NOT NULL DEFAULT (datetime('now')),
           updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
-        INSERT INTO users_new SELECT * FROM users;
+        INSERT INTO users_new (
+          id, username, email, full_name, department, password_hash, role, requested_role,
+          status, must_change_password, building_id, warehouse_type_id,
+          rejection_reason, approved_by, approved_at, last_login_at, created_at, updated_at
+        )
+        SELECT
+          id, username, email, full_name, department, password_hash,
+          CASE WHEN role = 'utilizator' THEN 'administrator_cladire' ELSE role END,
+          CASE WHEN requested_role = 'utilizator' THEN 'administrator_cladire' ELSE requested_role END,
+          status,
+          ${hasMustChange ? 'must_change_password' : '0'},
+          ${hasBuilding ? 'building_id' : 'NULL'},
+          ${hasWhType ? 'warehouse_type_id' : 'NULL'},
+          rejection_reason, approved_by, approved_at, last_login_at, created_at, updated_at
+        FROM users;
         DROP TABLE users;
         ALTER TABLE users_new RENAME TO users;
         CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
@@ -319,6 +349,12 @@ export function initDatabase(): void {
     migrateUsers();
     db.pragma('foreign_keys = ON');
   }
+
+  // Normalize any legacy 'utilizator' role to 'administrator_cladire'
+  db.exec(`
+    UPDATE users SET role = 'administrator_cladire' WHERE role = 'utilizator';
+    UPDATE users SET requested_role = 'administrator_cladire' WHERE requested_role = 'utilizator';
+  `);
 
   // Safe v1.3.0 column migrations for existing databases (buildings & warehouse_types links)
   const ensureColumn = (table: string, col: string, definition: string) => {
@@ -331,11 +367,23 @@ export function initDatabase(): void {
   ensureColumn('warehouses', 'warehouse_type_id', 'INTEGER REFERENCES warehouse_types(id) ON DELETE SET NULL');
   ensureColumn('warehouses', 'room_location', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('persons', 'building_id', 'INTEGER REFERENCES buildings(id) ON DELETE SET NULL');
+  ensureColumn('users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('users', 'building_id', 'INTEGER REFERENCES buildings(id) ON DELETE SET NULL');
+  ensureColumn('users', 'warehouse_type_id', 'INTEGER REFERENCES warehouse_types(id) ON DELETE SET NULL');
 
-  // If an existing database already has an approved admin, default setup_completed to 'true'; otherwise 'false' (triggers installer)
+  // If an existing database already has an approved admin, default setup_completed to 'true'; otherwise create initial admin/admin with mandatory password change and trigger installer
   const existingAdmin = db
     .prepare("SELECT id FROM users WHERE role = 'administrator' AND status = 'approved' LIMIT 1")
     .get();
+
+  const totalUsers = (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
+  if (totalUsers === 0 && !config.seedDemoData) {
+    const initialHash = bcrypt.hashSync('admin', 10);
+    db.prepare(
+      `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, must_change_password, approved_at)
+       VALUES ('admin', 'admin@institutie.local', 'Administrator Sistem', 'Administrare Sistem', ?, 'administrator', 'administrator', 'approved', 1, datetime('now'))`
+    ).run(initialHash);
+  }
 
   const defaultSettings: Record<string, string> = {
     setup_completed: existingAdmin ? 'true' : 'false',

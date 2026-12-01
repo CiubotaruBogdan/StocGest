@@ -129,7 +129,7 @@ export const Layout: React.FC<LayoutProps> = ({
         ? { label: 'Gestionar', cls: 'badge-sky' }
         : user?.role === 'verificator'
           ? { label: 'Verificator', cls: 'badge-peach' }
-          : { label: 'Utilizator', cls: 'badge-mint' };
+          : { label: 'Administrator clădire', cls: 'badge-mint' };
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,7 +149,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            On-Premises v1.3.0
+            On-Premises v1.4.0
           </div>
         </div>
       </div>
@@ -204,25 +204,22 @@ export const Layout: React.FC<LayoutProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={toggleTheme}
-            className="btn-soft flex-1 text-xs py-2"
-            title="Comută modul Zi / Night"
+            className="btn-icon-theme"
+            title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+            aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
           >
             {isDark ? (
-              <>
-                <Sun className="w-3.5 h-3.5 text-amber-400" /> Mod Zi
-              </>
+              <Sun className="w-4 h-4 text-amber-300" />
             ) : (
-              <>
-                <Moon className="w-3.5 h-3.5 text-violet-500" /> Mod Night
-              </>
+              <Moon className="w-4 h-4 text-violet-500" />
             )}
           </button>
           <button
             onClick={logout}
-            className="btn-soft px-2.5 py-2 text-rose-600 dark:text-rose-400"
+            className="btn-soft flex-1 py-2 text-xs text-rose-600 dark:text-rose-300"
             title="Deconectare"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-3.5 h-3.5" /> Ieșire
           </button>
         </div>
       </div>
@@ -290,11 +287,12 @@ export const Layout: React.FC<LayoutProps> = ({
 
           <button
             onClick={toggleTheme}
-            className="lg:hidden p-2 rounded-xl border border-slate-200/70 dark:border-night-border bg-white dark:bg-night-card"
-            title="Mod Night / Zi"
+            className="btn-icon-theme"
+            title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+            aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
           >
             {isDark ? (
-              <Sun className="w-4 h-4 text-amber-400" />
+              <Sun className="w-4 h-4 text-amber-300" />
             ) : (
               <Moon className="w-4 h-4 text-violet-500" />
             )}

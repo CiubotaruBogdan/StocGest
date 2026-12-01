@@ -1416,15 +1416,16 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <button onClick={toggleTheme} className="btn-soft text-xs py-1.5 px-3">
+              <button
+                onClick={toggleTheme}
+                className="btn-icon-theme"
+                title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+                aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+              >
                 {isDark ? (
-                  <>
-                    <Sun className="w-3.5 h-3.5 text-amber-400" /> Mod Zi
-                  </>
+                  <Sun className="w-4 h-4 text-amber-300" />
                 ) : (
-                  <>
-                    <Moon className="w-3.5 h-3.5 text-violet-500" /> Mod Night
-                  </>
+                  <Moon className="w-4 h-4 text-violet-500" />
                 )}
               </button>
               <button

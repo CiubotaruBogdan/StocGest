@@ -41,7 +41,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
     service: 'stocgest-onprem',
-    version: '1.3.0',
+    version: '1.4.0',
     timestamp: new Date().toISOString(),
   });
 });

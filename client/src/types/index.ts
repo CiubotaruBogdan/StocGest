@@ -1,4 +1,4 @@
-export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'utilizator';
+export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'administrator_cladire' | 'utilizator';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 export type BarcodeFormat = 'CODE128' | 'EAN13' | 'CODE39' | 'QR';
 export type PastelColor = 'mint' | 'sky' | 'lavender' | 'peach' | 'rose' | 'slate';
@@ -35,6 +35,13 @@ export interface User {
   role: UserRole;
   requested_role?: UserRole;
   status: UserStatus;
+  must_change_password?: boolean;
+  building_id?: number | null;
+  building_code?: string | null;
+  building_name?: string | null;
+  warehouse_type_id?: number | null;
+  warehouse_type_code?: string | null;
+  warehouse_type_name?: string | null;
   rejection_reason?: string;
   approved_by_name?: string | null;
   approved_at?: string | null;

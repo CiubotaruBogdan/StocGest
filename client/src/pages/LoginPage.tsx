@@ -9,31 +9,37 @@ import {
   AlertCircle,
   Clock,
   Info,
+  ShieldAlert,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
 export const LoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { login, setupCompleted } = useAuth();
   const { isDark, toggleTheme } = useTheme();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [institutionName, setInstitutionName] = useState('StocGest — Gestiune Stocuri');
+  const [institutionName, setInstitutionName] = useState('StocGest · Gestiune Stocuri');
   const [allowReg, setAllowReg] = useState(true);
+  const [serverSetupCompleted, setServerSetupCompleted] = useState(setupCompleted);
 
   // Login form
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [loginSubmitted, setLoginSubmitted] = useState(false);
 
   // Register form
   const [regFullName, setRegFullName] = useState('');
   const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regDept, setRegDept] = useState('');
-  const [regRole, setRegRole] = useState<'utilizator' | 'gestionar' | 'verificator'>('utilizator');
+  const [regRole, setRegRole] = useState<'administrator_cladire' | 'gestionar' | 'verificator'>(
+    'administrator_cladire'
+  );
   const [regPassword, setRegPassword] = useState('');
   const [regConfirm, setRegConfirm] = useState('');
+  const [regSubmitted, setRegSubmitted] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,18 +48,38 @@ export const LoginPage: React.FC = () => {
   const [showDemoHints, setShowDemoHints] = useState(false);
 
   useEffect(() => {
-    apiFetch<{ institution_name: string; allow_self_registration: boolean }>('/api/auth/public-info')
+    setServerSetupCompleted(setupCompleted);
+  }, [setupCompleted]);
+
+  useEffect(() => {
+    apiFetch<{
+      institution_name: string;
+      allow_self_registration: boolean;
+      setup_completed?: boolean;
+    }>('/api/auth/public-info')
       .then((d) => {
         if (d.institution_name) setInstitutionName(d.institution_name);
         setAllowReg(Boolean(d.allow_self_registration));
+        if (typeof d.setup_completed === 'boolean') {
+          setServerSetupCompleted(d.setup_completed);
+        }
       })
       .catch(() => {});
   }, []);
 
+  const isFreshSetup = !serverSetupCompleted;
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginSubmitted(true);
     setError(null);
     setErrorCode(null);
+
+    if (!username.trim() || !password) {
+      setError('Completați numele de utilizator și parola.');
+      return;
+    }
+
     setLoading(true);
     try {
       await login(username.trim(), password);
@@ -71,8 +97,20 @@ export const LoginPage: React.FC = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    setRegSubmitted(true);
     setError(null);
     setRegSuccess(null);
+
+    if (
+      !regFullName.trim() ||
+      !regUsername.trim() ||
+      !regEmail.trim() ||
+      !regPassword ||
+      !regConfirm
+    ) {
+      setError('Completați toate câmpurile obligatorii marcate.');
+      return;
+    }
 
     if (regPassword !== regConfirm) {
       setError('Parolele introduse nu coincid.');
@@ -93,6 +131,7 @@ export const LoginPage: React.FC = () => {
         }),
       });
       setRegSuccess(res.message);
+      setRegSubmitted(false);
       setRegFullName('');
       setRegUsername('');
       setRegEmail('');
@@ -108,38 +147,49 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-night-bg flex flex-col items-center justify-center p-4 relative">
-      {/* Night mode toggle top-right */}
+      {/* Night/Day icon-only toggle top-right */}
       <button
         onClick={toggleTheme}
-        className="absolute top-4 right-4 btn-soft text-xs py-1.5 px-3"
-        title="Comută modul Zi / Night"
+        className="absolute top-4 right-4 btn-icon-theme"
+        title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+        aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
       >
         {isDark ? (
-          <>
-            <Sun className="w-3.5 h-3.5 text-amber-400" /> Mod Zi
-          </>
+          <Sun className="w-4 h-4 text-amber-300" />
         ) : (
-          <>
-            <Moon className="w-3.5 h-3.5 text-violet-500" /> Mod Night
-          </>
+          <Moon className="w-4 h-4 text-violet-500" />
         )}
       </button>
 
       <div className="w-full max-w-md space-y-5">
         {/* Minimal Brand Header */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-sky-100/90 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-sky-100/90 dark:bg-[#103042] text-sky-700 dark:text-teal-300 flex items-center justify-center mx-auto border border-sky-200/70 dark:border-teal-400/20">
             <ScanBarcode className="w-6 h-6" strokeWidth={1.75} />
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
             StocGest
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{institutionName}</p>
+          <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">{institutionName}</p>
         </div>
+
+        {/* First-Run Initialization Notice */}
+        {isFreshSetup && (
+          <div className="rounded-2xl p-4 bg-amber-50/90 dark:bg-[#2a2213] border border-amber-200 dark:border-amber-400/30 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-300" />
+            <div className="space-y-1">
+              <p className="font-semibold">Inițializare platformă necesară</p>
+              <p className="leading-relaxed">
+                Autentificați-vă cu utilizator <span className="font-mono font-semibold">admin</span> și parolă{' '}
+                <span className="font-mono font-semibold">admin</span> pentru a porni asistentul de configurare. La prima inițializare veți fi obligat să schimbați parola implicită (min. 12 caractere complexe).
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Auth Card */}
         <div className="card p-6 space-y-5">
-          {allowReg && (
+          {allowReg && !isFreshSetup && (
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-night-surface">
               <button
                 type="button"
@@ -151,7 +201,7 @@ export const LoginPage: React.FC = () => {
                 className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition ${
                   mode === 'login'
                     ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-slate-500 dark:text-[#8ea7b2]'
                 }`}
               >
                 <LogIn className="w-3.5 h-3.5" /> Autentificare
@@ -166,7 +216,7 @@ export const LoginPage: React.FC = () => {
                 className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition ${
                   mode === 'register'
                     ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-slate-500 dark:text-[#8ea7b2]'
                 }`}
               >
                 <UserPlus className="w-3.5 h-3.5" /> Cont nou
@@ -178,8 +228,8 @@ export const LoginPage: React.FC = () => {
             <div
               className={`rounded-xl px-4 py-3 text-xs flex items-start gap-2.5 border ${
                 errorCode === 'ACCOUNT_PENDING'
-                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
-                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                  ? 'bg-amber-50 dark:bg-[#2a2213] border-amber-200 dark:border-amber-400/35 text-amber-800 dark:text-amber-200'
+                  : 'bg-rose-50 dark:bg-[#3a1822] border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-200'
               }`}
             >
               {errorCode === 'ACCOUNT_PENDING' ? (
@@ -192,7 +242,7 @@ export const LoginPage: React.FC = () => {
           )}
 
           {regSuccess && (
-            <div className="rounded-xl px-4 py-3.5 text-xs bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5">
+            <div className="rounded-xl px-4 py-3.5 text-xs bg-emerald-50 dark:bg-[#0f332c] border border-emerald-200 dark:border-teal-400/35 text-emerald-800 dark:text-teal-200 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-medium">Cerere înregistrată!</p>
@@ -201,37 +251,39 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
-          {mode === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
+          {mode === 'login' || isFreshSetup ? (
+            <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div>
-                <label className="block text-xs font-medium mb-1.5">Utilizator sau email</label>
+                <label className="block text-xs font-medium mb-1.5">Utilizator sau email *</label>
                 <input
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="ex. admin"
-                  className="input-field"
+                  className={`input-field ${loginSubmitted && !username.trim() ? 'input-field-error' : ''}`}
                   autoFocus
-                  required
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1.5">Parolă</label>
+                <label className="block text-xs font-medium mb-1.5">Parolă *</label>
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="input-field"
-                  required
+                  className={`input-field ${loginSubmitted && !password ? 'input-field-error' : ''}`}
                 />
               </div>
               <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
-                {loading ? 'Se verifică...' : 'Intră în aplicație'}
+                {loading
+                  ? 'Se verifică...'
+                  : isFreshSetup
+                    ? 'Autentificare & Pornire Inițializare'
+                    : 'Intră în aplicație'}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleRegister} className="space-y-3.5">
+            <form onSubmit={handleRegister} className="space-y-3.5" noValidate>
               <div>
                 <label className="block text-xs font-medium mb-1">Nume complet *</label>
                 <input
@@ -239,8 +291,7 @@ export const LoginPage: React.FC = () => {
                   value={regFullName}
                   onChange={(e) => setRegFullName(e.target.value)}
                   placeholder="ex. Ion Popescu"
-                  className="input-field"
-                  required
+                  className={`input-field ${regSubmitted && !regFullName.trim() ? 'input-field-error' : ''}`}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -251,8 +302,7 @@ export const LoginPage: React.FC = () => {
                     value={regUsername}
                     onChange={(e) => setRegUsername(e.target.value)}
                     placeholder="ion.popescu"
-                    className="input-field"
-                    required
+                    className={`input-field ${regSubmitted && !regUsername.trim() ? 'input-field-error' : ''}`}
                   />
                 </div>
                 <div>
@@ -260,11 +310,13 @@ export const LoginPage: React.FC = () => {
                   <select
                     value={regRole}
                     onChange={(e) =>
-                      setRegRole(e.target.value as 'utilizator' | 'gestionar' | 'verificator')
+                      setRegRole(
+                        e.target.value as 'administrator_cladire' | 'gestionar' | 'verificator'
+                      )
                     }
                     className="input-field"
                   >
-                    <option value="utilizator">Utilizator</option>
+                    <option value="administrator_cladire">Administrator clădire</option>
                     <option value="verificator">Verificator (Comisie inventar)</option>
                     <option value="gestionar">Gestionar</option>
                   </select>
@@ -277,17 +329,20 @@ export const LoginPage: React.FC = () => {
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   placeholder="ion.popescu@institutie.local"
-                  className="input-field"
-                  required
+                  className={`input-field ${
+                    regSubmitted && (!regEmail.trim() || !regEmail.includes('@'))
+                      ? 'input-field-error'
+                      : ''
+                  }`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Departament / Serviciu</label>
+                <label className="block text-xs font-medium mb-1">Departament / Structură</label>
                 <input
                   type="text"
                   value={regDept}
                   onChange={(e) => setRegDept(e.target.value)}
-                  placeholder="ex. Direcția Tehnică"
+                  placeholder="ex. Biroul Logistică"
                   className="input-field"
                 />
               </div>
@@ -299,8 +354,7 @@ export const LoginPage: React.FC = () => {
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     placeholder="Minim 6 caractere"
-                    className="input-field"
-                    required
+                    className={`input-field ${regSubmitted && !regPassword ? 'input-field-error' : ''}`}
                   />
                 </div>
                 <div>
@@ -310,12 +364,15 @@ export const LoginPage: React.FC = () => {
                     value={regConfirm}
                     onChange={(e) => setRegConfirm(e.target.value)}
                     placeholder="Repetă parola"
-                    className="input-field"
-                    required
+                    className={`input-field ${
+                      regSubmitted && (!regConfirm || regConfirm !== regPassword)
+                        ? 'input-field-error'
+                        : ''
+                    }`}
                   />
                 </div>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500">
+              <p className="text-[11px] text-slate-400 dark:text-[#6e8a95]">
                 Contul nou va fi activat după aprobarea de către un Administrator.
               </p>
               <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
@@ -326,37 +383,39 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Discreet on-premises initial accounts info */}
-        <div className="text-center">
-          <button
-            type="button"
-            onClick={() => setShowDemoHints((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition"
-          >
-            <Info className="w-3.5 h-3.5" />
-            {showDemoHints ? 'Ascunde conturile inițiale' : 'Conturi inițiale de test'}
-          </button>
+        {!isFreshSetup && (
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => setShowDemoHints((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+            >
+              <Info className="w-3.5 h-3.5" />
+              {showDemoHints ? 'Ascunde conturile de test' : 'Conturi de test disponibile'}
+            </button>
 
-          {showDemoHints && (
-            <div className="mt-2 card p-3 text-left text-xs space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="badge-lavender">Administrator</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">admin / admin123</span>
+            {showDemoHints && (
+              <div className="mt-2 card p-3 text-left text-xs space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="badge-lavender">Administrator</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300">admin / admin123</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="badge-sky">Gestionar</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300">gestionar / gest123</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="badge-peach">Verificator</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300">verificator / verif123</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="badge-mint">Administrator clădire</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300">utilizator / user123</span>
+                </div>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="badge-sky">Gestionar</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">gestionar / gest123</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="badge-peach">Verificator</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">verificator / verif123</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="badge-mint">Utilizator</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">utilizator / user123</span>
-              </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
