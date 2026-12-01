@@ -10,8 +10,13 @@ const router = Router();
 
 const ALLOWED_KEYS = new Set([
   'institution_name',
+  'institution_short_name',
   'institution_cui',
   'institution_address',
+  'institution_city',
+  'institution_phone',
+  'institution_email',
+  'institution_director',
   'barcode_default_format',
   'barcode_prefix',
   'ean13_prefix',

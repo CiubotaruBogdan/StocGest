@@ -13,9 +13,10 @@ import {
   User,
   X,
   PackagePlus,
+  Building2,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { Product, Warehouse } from '../types';
+import { Building, PastelColor, Product, Warehouse, WarehouseType } from '../types';
 import { useAuth } from '../context/AuthContext';
 
 interface WarehouseProductRow {
@@ -53,6 +54,10 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
   const [search, setSearch] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [buildings, setBuildings] = useState<Building[]>([]);
+  const [warehouseTypes, setWarehouseTypes] = useState<WarehouseType[]>([]);
+  const [filterBuildingId, setFilterBuildingId] = useState<string>('');
+  const [filterTypeId, setFilterTypeId] = useState<string>('');
 
   // Create / Edit warehouse modal
   const [showWhModal, setShowWhModal] = useState(false);
@@ -60,6 +65,9 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
   const [whCode, setWhCode] = useState('');
   const [whName, setWhName] = useState('');
   const [whLocation, setWhLocation] = useState('');
+  const [whBuildingId, setWhBuildingId] = useState<string>('');
+  const [whTypeId, setWhTypeId] = useState<string>('');
+  const [whRoom, setWhRoom] = useState('');
   const [whManager, setWhManager] = useState('');
   const [whDesc, setWhDesc] = useState('');
   const [whError, setWhError] = useState<string | null>(null);
@@ -77,6 +85,30 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
       setSelectedId(warehouses[0].id);
     }
   }, [warehouses, selectedId]);
+
+  useEffect(() => {
+    apiFetch<{ buildings: Building[]; warehouse_types: WarehouseType[] }>('/api/setup/structure')
+      .then((res) => {
+        setBuildings(res.buildings || []);
+        setWarehouseTypes(res.warehouse_types || []);
+      })
+      .catch(() => {});
+  }, [warehouses]);
+
+  const colorBadgeClass = (color?: PastelColor | null) => {
+    if (color === 'mint') return 'badge-mint';
+    if (color === 'lavender') return 'badge-lavender';
+    if (color === 'peach') return 'badge-peach';
+    if (color === 'rose') return 'badge-rose';
+    if (color === 'slate') return 'badge-slate';
+    return 'badge-sky';
+  };
+
+  const visibleWarehouses = warehouses.filter((w) => {
+    if (filterBuildingId && String(w.building_id || '') !== filterBuildingId) return false;
+    if (filterTypeId && String(w.warehouse_type_id || '') !== filterTypeId) return false;
+    return true;
+  });
 
   const loadWarehouseProducts = useCallback(async () => {
     if (!selectedId) return;
@@ -107,6 +139,9 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
     setWhCode('');
     setWhName('');
     setWhLocation('');
+    setWhBuildingId('');
+    setWhTypeId('');
+    setWhRoom('');
     setWhManager('');
     setWhDesc('');
     setWhError(null);
@@ -118,6 +153,9 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
     setWhCode(w.code);
     setWhName(w.name);
     setWhLocation(w.location);
+    setWhBuildingId(w.building_id ? String(w.building_id) : '');
+    setWhTypeId(w.warehouse_type_id ? String(w.warehouse_type_id) : '');
+    setWhRoom(w.room_location || '');
     setWhManager(w.manager_name);
     setWhDesc(w.description);
     setWhError(null);
@@ -128,27 +166,25 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
     e.preventDefault();
     setWhError(null);
     try {
+      const payload = {
+        code: whCode,
+        name: whName,
+        location: whLocation,
+        building_id: whBuildingId ? Number(whBuildingId) : null,
+        warehouse_type_id: whTypeId ? Number(whTypeId) : null,
+        room_location: whRoom,
+        manager_name: whManager,
+        description: whDesc,
+      };
       if (editingWh) {
         await apiFetch(`/api/warehouses/${editingWh.id}`, {
           method: 'PUT',
-          body: JSON.stringify({
-            code: whCode,
-            name: whName,
-            location: whLocation,
-            manager_name: whManager,
-            description: whDesc,
-          }),
+          body: JSON.stringify(payload),
         });
       } else {
         const res = await apiFetch<{ warehouse: Warehouse }>('/api/warehouses', {
           method: 'POST',
-          body: JSON.stringify({
-            code: whCode,
-            name: whName,
-            location: whLocation,
-            manager_name: whManager,
-            description: whDesc,
-          }),
+          body: JSON.stringify(payload),
         });
         setSelectedId(res.warehouse.id);
       }
@@ -225,9 +261,54 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
         )}
       </div>
 
+      {/* Filters by Pavilion & Warehouse Type */}
+      {(buildings.length > 0 || warehouseTypes.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {buildings.length > 0 && (
+            <select
+              value={filterBuildingId}
+              onChange={(e) => setFilterBuildingId(e.target.value)}
+              className="input-field py-1.5 text-xs w-auto min-w-[190px]"
+            >
+              <option value="">Toate pavilioanele ({buildings.length})</option>
+              {buildings.map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.code} — {b.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {warehouseTypes.length > 0 && (
+            <select
+              value={filterTypeId}
+              onChange={(e) => setFilterTypeId(e.target.value)}
+              className="input-field py-1.5 text-xs w-auto min-w-[190px]"
+            >
+              <option value="">Toate tipurile de gestiuni</option>
+              {warehouseTypes.map((wt) => (
+                <option key={wt.id} value={String(wt.id)}>
+                  {wt.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {(filterBuildingId || filterTypeId) && (
+            <button
+              onClick={() => {
+                setFilterBuildingId('');
+                setFilterTypeId('');
+              }}
+              className="btn-soft text-xs py-1.5"
+            >
+              Resetează filtrele
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Gestiuni Cards Selector */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {warehouses.map((w) => {
+        {visibleWarehouses.map((w) => {
           const active = w.id === selectedId;
           return (
             <div
@@ -272,6 +353,20 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
               </div>
 
               <div className="space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {(w.warehouse_type_name || w.building_name) && (
+                  <div className="flex flex-wrap items-center gap-1 pb-1">
+                    {w.warehouse_type_name && (
+                      <span className={`${colorBadgeClass(w.warehouse_type_color)} text-[10px]`}>
+                        {w.warehouse_type_name}
+                      </span>
+                    )}
+                    {w.building_code && (
+                      <span className="badge-slate text-[10px] inline-flex items-center gap-1">
+                        <Building2 className="w-2.5 h-2.5" /> {w.building_code}
+                      </span>
+                    )}
+                  </div>
+                )}
                 {w.manager_name && (
                   <div className="flex items-center gap-1.5 truncate">
                     <User className="w-3 h-3 shrink-0" /> {w.manager_name}
@@ -502,6 +597,38 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
                   placeholder="Nume și prenume"
                   className="input-field"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Pavilion</label>
+                  <select
+                    value={whBuildingId}
+                    onChange={(e) => setWhBuildingId(e.target.value)}
+                    className="input-field text-xs"
+                  >
+                    <option value="">— Fără pavilion —</option>
+                    {buildings.map((b) => (
+                      <option key={b.id} value={String(b.id)}>
+                        {b.code} — {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Tip gestiune</label>
+                  <select
+                    value={whTypeId}
+                    onChange={(e) => setWhTypeId(e.target.value)}
+                    className="input-field text-xs"
+                  >
+                    <option value="">— General —</option>
+                    {warehouseTypes.map((wt) => (
+                      <option key={wt.id} value={String(wt.id)}>
+                        {wt.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Locație fizică</label>

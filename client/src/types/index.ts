@@ -1,6 +1,30 @@
 export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'utilizator';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 export type BarcodeFormat = 'CODE128' | 'EAN13' | 'CODE39' | 'QR';
+export type PastelColor = 'mint' | 'sky' | 'lavender' | 'peach' | 'rose' | 'slate';
+
+export interface Building {
+  id: number;
+  code: string;
+  name: string;
+  address: string;
+  floors: string;
+  manager_name: string;
+  notes: string;
+  is_active: number | boolean;
+  warehouse_count?: number;
+}
+
+export interface WarehouseType {
+  id: number;
+  code: string;
+  name: string;
+  color_theme: PastelColor;
+  description: string;
+  is_active: number | boolean;
+  sort_order: number;
+  warehouse_count?: number;
+}
 
 export interface User {
   id: number;
@@ -23,6 +47,14 @@ export interface Warehouse {
   code: string;
   name: string;
   location: string;
+  building_id?: number | null;
+  building_code?: string | null;
+  building_name?: string | null;
+  warehouse_type_id?: number | null;
+  warehouse_type_code?: string | null;
+  warehouse_type_name?: string | null;
+  warehouse_type_color?: PastelColor | null;
+  room_location?: string;
   manager_name: string;
   description: string;
   is_active: number | boolean;

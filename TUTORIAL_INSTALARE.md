@@ -1,4 +1,4 @@
-# Tutorial Complet de Instalare On-Premises — StocGest (`v1.2.0`)
+# Tutorial Complet de Instalare On-Premises — StocGest (`v1.3.0`)
 
 Acest ghid descrie pas cu pas instalarea, configurarea, securizarea și operarea platformei **StocGest** pe un server intern sau un calculator din rețeaua locală (LAN / intranet) a instituției, fără dependențe de cloud sau servicii externe.
 
@@ -73,6 +73,8 @@ nano .env
 
 Pentru un sistem de producție fără produse demonstrative, setați `SEED_DEMO_DATA=false` și (opțional) schimbați `PORT` sau `JWT_SECRET`.
 
+> **Asistent de instalare automată (Installer Walkthrough):** Atunci când porniți platforma curat cu `SEED_DEMO_DATA=false`, prima deschidere a adresei `http://<IP-SERVER>:3000` lansează automat **Installer-ul ghidat în 6 pași** (date instituție & adresă, pavilioane, tipuri de gestiuni, cont Administrator & responsabili, gestiuni inițiale și politici coduri de bare). După instalare, asistentul rămâne protejat și poate fi redeschis oricând de Administrator din **Administrare → Deschide Installer**.
+
 ### Pasul 3.3 — Construirea și pornirea containerului
 
 ```bash
@@ -88,7 +90,7 @@ curl http://localhost:3000/api/health
 
 Răspuns așteptat:
 ```json
-{"status":"ok","service":"stocgest-onprem","version":"1.2.0","timestamp":"..."}
+{"status":"ok","service":"stocgest-onprem","version":"1.3.0","timestamp":"..."}
 ```
 
 ### Comenzi utile Docker

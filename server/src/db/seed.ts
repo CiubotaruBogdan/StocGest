@@ -3,6 +3,9 @@ import { db } from './database';
 import { config } from '../config';
 
 export function seedInitialData(): void {
+  // When SEED_DEMO_DATA=false (fresh production install), leave database clean so the Platform Installer Walkthrough runs automatically
+  if (!config.seedDemoData) return;
+
   const userCount = (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
 
   if (userCount === 0) {
@@ -66,7 +69,41 @@ export function seedInitialData(): void {
     txUsers();
   }
 
-  if (!config.seedDemoData) return;
+  // Ensure demo buildings (Pavilioane) & warehouse types (Tipuri de gestiuni) exist
+  const buildingCount = (db.prepare('SELECT COUNT(*) as c FROM buildings').get() as { c: number }).c;
+  if (buildingCount === 0) {
+    const insB = db.prepare(`
+      INSERT INTO buildings (code, name, address, floors, manager_name, notes)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    db.transaction(() => {
+      insB.run('CORP-A', 'Pavilion A — Administrativ & Birouri', 'Str. Administrației nr. 1, Sector 1, București', 'S+P+2', 'Andrei Popescu', 'Sediu principal, secretariat, birotică și magazie centrală');
+      insB.run('CORP-B', 'Pavilion B — IT & Laboratoare', 'Str. Administrației nr. 1, Curtea interioară', 'P+2', 'Mihai Georgescu', 'Servere, infrastructură IT, laboratoare și servicii tehnice');
+      insB.run('ANEXA-T', 'Anexa Tehnică & Depozite', 'Str. Administrației nr. 3 (Acces auto)', 'P', 'Vasile Stoica', 'Depozit materiale întreținere, piese și echipamente PSI');
+    })();
+  }
+
+  const wtCount = (db.prepare('SELECT COUNT(*) as c FROM warehouse_types').get() as { c: number }).c;
+  if (wtCount === 0) {
+    const insWT = db.prepare(`
+      INSERT INTO warehouse_types (code, name, color_theme, description, sort_order)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    db.transaction(() => {
+      insWT.run('MAGAZIE', 'Magazie centrală & materiale', 'mint', 'Recepție generală, stocuri de bază și materiale curente', 1);
+      insWT.run('IT_ECHIP', 'IT, Echipamente & Mijloace fixe', 'sky', 'Laptopuri, stații de lucru, imprimante, rețelistică și tonere', 2);
+      insWT.run('CONSUMABILE', 'Birotică & Consumabile', 'lavender', 'Papetărie, hârtie xerox, dosare, registre și articole birou', 3);
+      insWT.run('TEHNIC_PSI', 'Întreținere, Tehnic & PSI', 'peach', 'Piese de schimb, electrice, sanitare și dotări PSI', 4);
+    })();
+  }
+
+  const bA = (db.prepare("SELECT id FROM buildings WHERE code = 'CORP-A'").get() as { id: number } | undefined)?.id ?? null;
+  const bB = (db.prepare("SELECT id FROM buildings WHERE code = 'CORP-B'").get() as { id: number } | undefined)?.id ?? null;
+  const bAnexa = (db.prepare("SELECT id FROM buildings WHERE code = 'ANEXA-T'").get() as { id: number } | undefined)?.id ?? null;
+  const wtMag = (db.prepare("SELECT id FROM warehouse_types WHERE code = 'MAGAZIE'").get() as { id: number } | undefined)?.id ?? null;
+  const wtIT = (db.prepare("SELECT id FROM warehouse_types WHERE code = 'IT_ECHIP'").get() as { id: number } | undefined)?.id ?? null;
+  const wtCons = (db.prepare("SELECT id FROM warehouse_types WHERE code = 'CONSUMABILE'").get() as { id: number } | undefined)?.id ?? null;
+  const wtTeh = (db.prepare("SELECT id FROM warehouse_types WHERE code = 'TEHNIC_PSI'").get() as { id: number } | undefined)?.id ?? null;
 
   const warehouseCount = (db.prepare('SELECT COUNT(*) as c FROM warehouses').get() as { c: number }).c;
   const adminUser = db.prepare("SELECT id FROM users WHERE username = 'admin'").get() as { id: number } | undefined;
@@ -76,14 +113,17 @@ export function seedInitialData(): void {
   const tx = db.transaction(() => {
     // 1. Gestiuni instituționale
     const insertWarehouse = db.prepare(`
-      INSERT INTO warehouses (code, name, location, manager_name, description)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO warehouses (code, name, location, building_id, warehouse_type_id, room_location, manager_name, description)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const wCentral = insertWarehouse.run(
       'G-01',
       'Magazie Centrală',
       'Corp A — Subsol, Camera S04',
+      bA,
+      wtMag,
+      'Subsol, Camera S04',
       'Andrei Popescu',
       'Gestiunea principală pentru recepția și stocarea materialelor instituției'
     ).lastInsertRowid as number;
@@ -92,6 +132,9 @@ export function seedInitialData(): void {
       'G-02',
       'Gestiune IT & Echipamente',
       'Corp B — Etaj 1, Camera 108',
+      bB,
+      wtIT,
+      'Etaj 1, Camera 108',
       'Mihai Georgescu',
       'Stații de lucru, imprimante, tonere, periferice și echipamente de rețea'
     ).lastInsertRowid as number;
@@ -100,6 +143,9 @@ export function seedInitialData(): void {
       'G-03',
       'Birotică & Papetărie',
       'Corp A — Parter, Camera P12',
+      bA,
+      wtCons,
+      'Parter, Camera P12',
       'Ioana Marinescu',
       'Consumabile de birou, hârtie xerox, dosare, registre și articole papetărie'
     ).lastInsertRowid as number;
@@ -108,6 +154,9 @@ export function seedInitialData(): void {
       'G-04',
       'Întreținere & Tehnic',
       'Anexa Tehnică — Depozit D2',
+      bAnexa,
+      wtTeh,
+      'Depozit D2',
       'Vasile Stoica',
       'Piese de schimb, materiale electrice, sanitare și echipamente PSI'
     ).lastInsertRowid as number;
@@ -533,4 +582,9 @@ export function seedInitialData(): void {
       db.prepare('INSERT OR IGNORE INTO verifier_person_scopes (user_id, person_id, assigned_by) VALUES (?, ?, ?)').run(verifierId, p2.id, adminId);
     }
   }
+
+  // Mark demo environment as initialized (Admin can still launch the Installer Walkthrough anytime from Administrare)
+  db.prepare(
+    "INSERT INTO institution_settings (key, value) VALUES ('setup_completed', 'true') ON CONFLICT(key) DO UPDATE SET value = 'true'"
+  ).run();
 }

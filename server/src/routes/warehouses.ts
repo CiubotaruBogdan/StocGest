@@ -9,6 +9,9 @@ const warehouseSchema = z.object({
   code: z.string().trim().min(1, 'Codul gestiunii este obligatoriu.').max(30),
   name: z.string().trim().min(2, 'Denumirea gestiunii este obligatorie.').max(120),
   location: z.string().trim().max(200).optional().default(''),
+  building_id: z.number().int().positive().nullable().optional(),
+  warehouse_type_id: z.number().int().positive().nullable().optional(),
+  room_location: z.string().trim().max(160).optional().default(''),
   manager_name: z.string().trim().max(120).optional().default(''),
   description: z.string().trim().max(500).optional().default(''),
   is_active: z.boolean().optional().default(true),
@@ -22,11 +25,18 @@ router.get('/', authenticate, (req: Request, res: Response) => {
     .prepare(
       `SELECT
          w.*,
+         b.code as building_code,
+         b.name as building_name,
+         wt.code as warehouse_type_code,
+         wt.name as warehouse_type_name,
+         wt.color_theme as warehouse_type_color,
          COUNT(DISTINCT CASE WHEN sl.quantity > 0 OR sl.id IS NOT NULL THEN sl.product_id END) as product_count,
          COALESCE(SUM(sl.quantity), 0) as total_quantity,
          COALESCE(SUM(sl.quantity * p.unit_price), 0) as total_value,
          SUM(CASE WHEN sl.min_quantity > 0 AND sl.quantity <= sl.min_quantity THEN 1 ELSE 0 END) as low_stock_count
        FROM warehouses w
+       LEFT JOIN buildings b ON b.id = w.building_id
+       LEFT JOIN warehouse_types wt ON wt.id = w.warehouse_type_id
        LEFT JOIN stock_levels sl ON sl.warehouse_id = w.id
        LEFT JOIN products p ON p.id = sl.product_id AND p.is_active = 1
        ${whereClause}
@@ -129,13 +139,24 @@ router.post(
     }
 
     const { code, name, location, manager_name, description, is_active } = parsed.data;
+    const { building_id = null, warehouse_type_id = null, room_location = '' } = parsed.data;
     try {
       const info = db
         .prepare(
-          `INSERT INTO warehouses (code, name, location, manager_name, description, is_active)
-           VALUES (?, ?, ?, ?, ?, ?)`
+          `INSERT INTO warehouses (code, name, location, building_id, warehouse_type_id, room_location, manager_name, description, is_active)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(code.toUpperCase(), name, location, manager_name, description, is_active ? 1 : 0);
+        .run(
+          code.toUpperCase(),
+          name,
+          location,
+          building_id,
+          warehouse_type_id,
+          room_location,
+          manager_name,
+          description,
+          is_active ? 1 : 0
+        );
 
       const created = db.prepare('SELECT * FROM warehouses WHERE id = ?').get(info.lastInsertRowid);
       res.status(201).json({ warehouse: created });
@@ -172,6 +193,9 @@ router.put(
       code: string;
       name: string;
       location: string;
+      building_id: number | null;
+      warehouse_type_id: number | null;
+      room_location: string;
       manager_name: string;
       description: string;
       is_active: number;
@@ -181,12 +205,15 @@ router.put(
     try {
       db.prepare(
         `UPDATE warehouses
-         SET code = ?, name = ?, location = ?, manager_name = ?, description = ?, is_active = ?, updated_at = datetime('now')
+         SET code = ?, name = ?, location = ?, building_id = ?, warehouse_type_id = ?, room_location = ?, manager_name = ?, description = ?, is_active = ?, updated_at = datetime('now')
          WHERE id = ?`
       ).run(
         d.code ? d.code.toUpperCase() : curr.code,
         d.name ?? curr.name,
         d.location ?? curr.location,
+        d.building_id !== undefined ? d.building_id : curr.building_id,
+        d.warehouse_type_id !== undefined ? d.warehouse_type_id : curr.warehouse_type_id,
+        d.room_location ?? curr.room_location,
         d.manager_name ?? curr.manager_name,
         d.description ?? curr.description,
         d.is_active !== undefined ? (d.is_active ? 1 : 0) : curr.is_active,

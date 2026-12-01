@@ -16,6 +16,7 @@ import dashboardRoutes from './routes/dashboard';
 import settingsRoutes from './routes/settings';
 import personsRoutes from './routes/persons';
 import verificationsRoutes from './routes/verifications';
+import setupRoutes from './routes/setup';
 
 // Initialize SQLite schema & seed institutional defaults
 initDatabase();
@@ -40,12 +41,13 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
     service: 'stocgest-onprem',
-    version: '1.2.0',
+    version: '1.3.0',
     timestamp: new Date().toISOString(),
   });
 });
 
 // API Routes
+app.use('/api/setup', setupRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/warehouses', warehouseRoutes);
 app.use('/api/global-options', globalOptionsRoutes);
@@ -81,7 +83,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(config.port, config.host, () => {
   console.log('==============================================================');
-  console.log('  StocGest On-Premises v1.0.1 — Sistem Gestiune Stocuri');
+  console.log('  StocGest On-Premises v1.3.0 — Sistem Gestiune Stocuri');
   console.log(`  URL local:   http://localhost:${config.port}`);
   console.log(`  Ascultă pe:  ${config.host}:${config.port}`);
   console.log(`  Bază date:   ${config.dbPath}`);

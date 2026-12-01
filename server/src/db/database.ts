@@ -40,11 +40,38 @@ export function initDatabase(): void {
       value TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS buildings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      address TEXT NOT NULL DEFAULT '',
+      floors TEXT NOT NULL DEFAULT '',
+      manager_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS warehouse_types (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      color_theme TEXT NOT NULL DEFAULT 'sky' CHECK (color_theme IN ('mint', 'sky', 'lavender', 'peach', 'rose', 'slate')),
+      description TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS warehouses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL UNIQUE COLLATE NOCASE,
       name TEXT NOT NULL,
       location TEXT NOT NULL DEFAULT '',
+      building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
+      warehouse_type_id INTEGER REFERENCES warehouse_types(id) ON DELETE SET NULL,
+      room_location TEXT NOT NULL DEFAULT '',
       manager_name TEXT NOT NULL DEFAULT '',
       description TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
@@ -293,10 +320,33 @@ export function initDatabase(): void {
     db.pragma('foreign_keys = ON');
   }
 
+  // Safe v1.3.0 column migrations for existing databases (buildings & warehouse_types links)
+  const ensureColumn = (table: string, col: string, definition: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === col)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${definition}`);
+    }
+  };
+  ensureColumn('warehouses', 'building_id', 'INTEGER REFERENCES buildings(id) ON DELETE SET NULL');
+  ensureColumn('warehouses', 'warehouse_type_id', 'INTEGER REFERENCES warehouse_types(id) ON DELETE SET NULL');
+  ensureColumn('warehouses', 'room_location', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('persons', 'building_id', 'INTEGER REFERENCES buildings(id) ON DELETE SET NULL');
+
+  // If an existing database already has an approved admin, default setup_completed to 'true'; otherwise 'false' (triggers installer)
+  const existingAdmin = db
+    .prepare("SELECT id FROM users WHERE role = 'administrator' AND status = 'approved' LIMIT 1")
+    .get();
+
   const defaultSettings: Record<string, string> = {
+    setup_completed: existingAdmin ? 'true' : 'false',
     institution_name: 'Instituție Publică — Sistem Gestiune Stocuri',
+    institution_short_name: 'StocGest',
     institution_cui: 'RO12345678',
     institution_address: 'Str. Administrației nr. 1, Sector 1, București',
+    institution_city: 'București',
+    institution_phone: '',
+    institution_email: '',
+    institution_director: '',
     barcode_default_format: 'CODE128',
     barcode_prefix: 'INST',
     ean13_prefix: '200',

@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Clock,
   Shield,
+  Wand2,
 } from 'lucide-react';
 import { apiFetch, downloadFile } from '../api/client';
 import { User, UserRole } from '../types';
@@ -35,7 +36,11 @@ interface SystemInfo {
   };
 }
 
-export const AdminPage: React.FC = () => {
+interface AdminPageProps {
+  onOpenInstaller?: () => void;
+}
+
+export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller }) => {
   const { user: currentUser, refreshSession } = useAuth();
   const [tab, setTab] = useState<'users' | 'settings' | 'system'>('users');
 
@@ -211,6 +216,27 @@ export const AdminPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {onOpenInstaller && (
+        <div className="card p-4 bg-gradient-to-r from-sky-50/90 via-violet-50/70 to-emerald-50/70 dark:from-sky-950/35 dark:via-violet-950/30 dark:to-emerald-950/25 border-sky-200/80 dark:border-sky-800/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="p-2.5 rounded-xl bg-white/80 dark:bg-night-card text-sky-600 dark:text-sky-300 shadow-xs shrink-0">
+              <Wand2 className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                Asistent instalare & configurare platformă (Installer Walkthrough)
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Configurează ghidat în 6 pași adresa instituției, pavilioanele, tipurile de gestiuni, responsabilii, gestiunile și politicile platformei.
+              </p>
+            </div>
+          </div>
+          <button onClick={onOpenInstaller} className="btn-primary text-xs shrink-0">
+            <Wand2 className="w-3.5 h-3.5" /> Deschide Installer
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Administrare sistem</h2>

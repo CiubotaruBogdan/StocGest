@@ -1,4 +1,4 @@
-# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.2.0`)
+# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.3.0`)
 
 **StocGest** este o aplicație web complet **on-premises** (self-hosted, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare pe roluri cu aprobare conturi de către administrator, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile și management pe gestiuni.
 
@@ -71,7 +71,17 @@
    - **Verificare prin scanare a unei gestiuni întregi**: compară stocul scriptic al întregii gestiuni cu scanările faptice de pe raft, cu filtre rapide (`Toate` / `Rămase` / `Verificate` / `Plus`), confirmare rapidă pe cantitate și generare Proces-Verbal.
    - **Arondare verificatori**: din meniul **Verificări & inventar → Arondare verificatori**, Administratorul sau Gestionarul bifează rapid exact ce gestiuni și ce persoane poate verifica fiecare verificator (acces restricționat strict pe backend cu `403` pe tot ce nu este arondat).
 
-9. **Design Minimalist Pastel & Mod Night (Întunecat)**
+9. **Asistent Instalare & Configurare Platformă — Installer Walkthrough (NOU în `v1.3.0`)**
+   - La o **instalare curată de producție** (`SEED_DEMO_DATA=false`), la prima accesare în browser se deschide automat **Installer-ul ghidat în 6 pași**:
+     1. **Instituție & Adresă**: denumire oficială, acronim, CUI/CIF, adresă sediu, localitate, telefon, email oficial și director/conducător instituție.
+     2. **Pavilioane / Corpuri de clădire**: cod, denumire, adresă/punct de lucru, etaje/zone, responsabil clădire (cu șablon rapid editabil).
+     3. **Tipuri de gestiuni**: clasificare configurabilă cu etichete colorate pastel (*Magazie*, *IT & Mijloace fixe*, *Consumabile*, *Tehnic & PSI* etc.).
+     4. **Administrator principal & Responsabili**: creare cont Administrator cu parola aleasă + conturi inițiale de Gestionari și Verificatori.
+     5. **Gestiuni inițiale & Arondare**: legarea fiecărei gestiuni la Pavilion, Tip de gestiune, Etaj/Cameră, Responsabil/Gestionar și arondarea directă a Verificatorilor.
+     6. **Coduri de bare incrementale & Politici**: format implicit, prefix incremental, politică înregistrare și sumar final cu salvare atomică.
+   - Poate fi redeschis oricând de către **Administrator** din **Administrare → Deschide Installer**, iar gestiunile pot fi filtrate după **Pavilion** și **Tip gestiune**.
+
+10. **Design Minimalist Pastel & Mod Night (Întunecat)**
    - Interfață curată, iconițe și texte simple, accente pastel pentru roluri, statusuri și alerte.
    - Comutator instant **Mod Night / Mod Zi** disponibil atât pe pagina de autentificare, cât și în bara aplicației.
 
@@ -136,13 +146,13 @@ StocGest/
 │   └── src/
 │       ├── db/                # Schema bazei de date SQLite + date inițiale
 │       ├── middleware/        # Autentificare JWT locală + control acces pe roluri
-│       ├── routes/            # API REST: auth, warehouses, persons, verifications, globalOptions, products, stock, dashboard, settings
+│       ├── routes/            # API REST: setup, auth, warehouses, persons, verifications, globalOptions, products, stock, dashboard, settings
 │       └── utils/             # Generator incremental coduri de bare + export CSV UTF-8 BOM
 ├── client/                    # Frontend React + Vite + TypeScript + Tailwind CSS (Pastel + Night Mode)
 │   └── src/
 │       ├── components/        # BarcodeDisplay, LabelPrintModal, ProductFormModal, StockOperationModal, Layout
 │       ├── hooks/             # useBarcodeScanner (USB HID + Serial COM), useSoundFeedback (Web Audio offline)
-│       └── pages/             # Login, Dashboard, Scanner, Gestiuni, Persoane, VerifierPortal, Produse, Generator, Opțiuni, Mișcări, Admin
+│       └── pages/             # SetupWizard (Installer), Login, Dashboard, Scanner, Gestiuni, Persoane, VerifierPortal, Produse, Generator, Opțiuni, Mișcări, Admin
 ├── docs/screenshots/          # Capturi de ecran (Mod Zi & Mod Night)
 ├── data/                      # Director persistent pentru baza de date locală stocgest.db
 ├── TUTORIAL_INSTALARE.md      # Ghid complet pas-cu-pas de instalare on-premises

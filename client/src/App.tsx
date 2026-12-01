@@ -11,6 +11,7 @@ import { ProductFormModal } from './components/ProductFormModal';
 import { StockOperationModal, StockOpType } from './components/StockOperationModal';
 import { LabelPrintModal } from './components/LabelPrintModal';
 import { LoginPage } from './pages/LoginPage';
+import { SetupWizardPage } from './pages/SetupWizardPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ScannerPage, ScanResultState } from './pages/ScannerPage';
 import { WarehousesPage } from './pages/WarehousesPage';
@@ -23,10 +24,11 @@ import { MovementsPage } from './pages/MovementsPage';
 import { AdminPage } from './pages/AdminPage';
 
 const MainApp: React.FC = () => {
-  const { user, loading, settings } = useAuth();
+  const { user, loading, setupCompleted, settings, refreshSession, refreshSetupStatus } = useAuth();
   const { playSuccess, playError } = useSoundFeedback();
 
   const [activePage, setActivePage] = useState<AppPage>('dashboard');
+  const [installerOpen, setInstallerOpen] = useState(false);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [globalOptions, setGlobalOptions] = useState<GlobalOption[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -119,7 +121,7 @@ const MainApp: React.FC = () => {
 
   // Global USB HID + Web Serial listener active whenever logged in and no form modal is open
   const scannerHook = useBarcodeScanner({
-    enabled: Boolean(user) && !productModalOpen && !stockModal && !personsModalOpen,
+    enabled: Boolean(user) && !installerOpen && !productModalOpen && !stockModal && !personsModalOpen,
     onScan: (code, source) => handleBarcodeScan(code, source),
   });
 
@@ -128,6 +130,35 @@ const MainApp: React.FC = () => {
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-night-bg text-slate-400 text-sm">
         Se încarcă StocGest...
       </div>
+    );
+  }
+
+  // Automatic Platform Installer Walkthrough on fresh on-premises deployment
+  if (!setupCompleted) {
+    return (
+      <SetupWizardPage
+        isInitialInstall={true}
+        onCompleted={async () => {
+          await refreshSetupStatus();
+          await refreshSession();
+          await loadCoreData();
+        }}
+      />
+    );
+  }
+
+  // Re-open Platform Installer Walkthrough by Administrator anytime
+  if (installerOpen && user?.role === 'administrator') {
+    return (
+      <SetupWizardPage
+        isInitialInstall={false}
+        onClose={() => setInstallerOpen(false)}
+        onCompleted={async () => {
+          setInstallerOpen(false);
+          await refreshSession();
+          await loadCoreData();
+        }}
+      />
     );
   }
 
@@ -288,7 +319,7 @@ const MainApp: React.FC = () => {
 
       {activePage === 'movements' && <MovementsPage warehouses={warehouses} />}
 
-      {activePage === 'admin' && <AdminPage />}
+      {activePage === 'admin' && <AdminPage onOpenInstaller={() => setInstallerOpen(true)} />}
 
       {/* Modals */}
       {productModalOpen && (

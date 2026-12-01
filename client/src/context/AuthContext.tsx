@@ -5,6 +5,7 @@ import { User } from '../types';
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
+  setupCompleted: boolean;
   pendingUsersCount: number;
   settings: Record<string, string>;
   canManageStock: boolean;
@@ -13,11 +14,13 @@ interface AuthContextValue {
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  refreshSetupStatus: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
+  setupCompleted: true,
   pendingUsersCount: 0,
   settings: {},
   canManageStock: false,
@@ -26,16 +29,28 @@ const AuthContext = createContext<AuthContextValue>({
   login: async () => {},
   logout: async () => {},
   refreshSession: async () => {},
+  refreshSetupStatus: async () => {},
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [setupCompleted, setSetupCompleted] = useState(true);
   const [pendingUsersCount, setPendingUsersCount] = useState(0);
   const [settings, setSettings] = useState<Record<string, string>>({});
 
+  const refreshSetupStatus = useCallback(async () => {
+    try {
+      const st = await apiFetch<{ setup_completed: boolean }>('/api/setup/status');
+      setSetupCompleted(st.setup_completed);
+    } catch {
+      setSetupCompleted(true);
+    }
+  }, []);
+
   const refreshSession = useCallback(async () => {
     try {
+      await refreshSetupStatus();
       const data = await apiFetch<{
         user: User;
         pendingUsersCount: number;
@@ -50,7 +65,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshSetupStatus]);
 
   useEffect(() => {
     refreshSession();
@@ -86,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         loading,
+        setupCompleted,
         pendingUsersCount,
         settings,
         canManageStock,
@@ -94,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         logout,
         refreshSession,
+        refreshSetupStatus,
       }}
     >
       {children}
