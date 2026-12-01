@@ -11,8 +11,6 @@ import {
   ChevronLeft,
   Plus,
   Trash2,
-  Sun,
-  Moon,
   Sparkles,
   ShieldCheck,
   X,
@@ -26,9 +24,9 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError, setStoredToken } from '../api/client';
 import { BarcodeFormat, PastelColor, User, UserRole } from '../types';
-import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { PasswordStrengthInput } from '../components/PasswordStrengthInput';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { checkStrongPassword } from '../utils/password';
 
 interface DraftBuilding {
@@ -164,7 +162,6 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
   onClose,
   onCompleted,
 }) => {
-  const { isDark, toggleTheme } = useTheme();
   const { logout } = useAuth();
   const [step, setStep] = useState(1);
   const [attemptedSteps, setAttemptedSteps] = useState<Record<number, boolean>>({});
@@ -775,18 +772,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={toggleTheme}
-              className="btn-icon-theme"
-              title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-              aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-            >
-              {isDark ? (
-                <Sun className="w-4 h-4 text-amber-300" />
-              ) : (
-                <Moon className="w-4 h-4 text-violet-500" />
-              )}
-            </button>
+            <ThemeToggleButton />
             {onClose ? (
               <button onClick={onClose} className="btn-soft text-xs py-2 px-3">
                 <X className="w-3.5 h-3.5" /> Înapoi la platformă

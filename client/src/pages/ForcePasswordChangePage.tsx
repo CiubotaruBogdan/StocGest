@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import { ShieldAlert, Sun, Moon, LogOut, CheckCircle2 } from 'lucide-react';
+import { ShieldAlert, LogOut, CheckCircle2 } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import { PasswordStrengthInput } from '../components/PasswordStrengthInput';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { checkStrongPassword } from '../utils/password';
 
 export const ForcePasswordChangePage: React.FC = () => {
   const { user, logout, refreshSession } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -57,18 +56,7 @@ export const ForcePasswordChangePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-night-bg flex flex-col items-center justify-center p-4 relative">
       <div className="absolute top-4 right-4 flex items-center gap-2">
-        <button
-          onClick={toggleTheme}
-          className="btn-icon-theme"
-          title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-          aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-        >
-          {isDark ? (
-            <Sun className="w-4 h-4 text-amber-300" />
-          ) : (
-            <Moon className="w-4 h-4 text-violet-500" />
-          )}
-        </button>
+        <ThemeToggleButton />
         <button
           onClick={logout}
           className="btn-soft text-xs py-2 px-3 text-rose-600 dark:text-rose-300"

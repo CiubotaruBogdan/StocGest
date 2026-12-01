@@ -10,8 +10,6 @@ import {
   SlidersHorizontal,
   History,
   ShieldCheck,
-  Sun,
-  Moon,
   LogOut,
   Menu,
   X,
@@ -19,8 +17,8 @@ import {
 } from 'lucide-react';
 import { AppPage } from '../types';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { ThemeToggleButton } from './ThemeToggleButton';
 
 interface LayoutProps {
   activePage: AppPage;
@@ -38,7 +36,6 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
 }) => {
   const { user, logout, pendingUsersCount, isAdmin, canManageStock, settings } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickCode, setQuickCode] = useState('');
 
@@ -205,18 +202,7 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={toggleTheme}
-            className="btn-icon-theme"
-            title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-            aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-          >
-            {isDark ? (
-              <Sun className="w-4 h-4 text-amber-300" />
-            ) : (
-              <Moon className="w-4 h-4 text-violet-500" />
-            )}
-          </button>
+          <ThemeToggleButton />
           <button
             onClick={logout}
             className="btn-soft flex-1 py-2 text-xs text-rose-600 dark:text-rose-300"
@@ -287,19 +273,7 @@ export const Layout: React.FC<LayoutProps> = ({
               {scannerActive ? 'Cititor activ' : 'Manual'}
             </span>
           </form>
-
-          <button
-            onClick={toggleTheme}
-            className="btn-icon-theme"
-            title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-            aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-          >
-            {isDark ? (
-              <Sun className="w-4 h-4 text-amber-300" />
-            ) : (
-              <Moon className="w-4 h-4 text-violet-500" />
-            )}
-          </button>
+          <ThemeToggleButton />
         </header>
 
         <main className="flex-1 p-4 lg:p-7 max-w-[1440px] w-full mx-auto">{children}</main>

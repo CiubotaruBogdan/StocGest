@@ -3,8 +3,6 @@ import {
   ScanBarcode,
   LogIn,
   UserPlus,
-  Sun,
-  Moon,
   CheckCircle2,
   AlertCircle,
   Clock,
@@ -13,14 +11,13 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 
 export const LoginPage: React.FC = () => {
   const { login, setupCompleted } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [institutionName, setInstitutionName] = useState('StocGest · Gestiune Stocuri');
+  const [institutionName, setInstitutionName] = useState('StocGest · gestiune stocuri');
   const [allowReg, setAllowReg] = useState(true);
   const [serverSetupCompleted, setServerSetupCompleted] = useState(setupCompleted);
 
@@ -148,18 +145,7 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-night-bg flex flex-col items-center justify-center p-4 relative">
       {/* Night/Day icon-only toggle top-right */}
-      <button
-        onClick={toggleTheme}
-        className="absolute top-4 right-4 btn-icon-theme"
-        title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-        aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-      >
-        {isDark ? (
-          <Sun className="w-4 h-4 text-amber-300" />
-        ) : (
-          <Moon className="w-4 h-4 text-violet-500" />
-        )}
-      </button>
+      <ThemeToggleButton className="absolute top-4 right-4" />
 
       <div className="w-full max-w-md space-y-5">
         {/* Minimal Brand Header */}

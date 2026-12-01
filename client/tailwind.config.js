@@ -14,11 +14,11 @@ export default {
           slate: '#f1f5f9',
         },
         night: {
-          bg: '#121317',
-          surface: '#181a20',
-          card: '#1e2028',
-          elevated: '#262934',
-          border: '#2d303d',
+          bg: 'rgb(var(--night-bg-rgb) / <alpha-value>)',
+          surface: 'rgb(var(--night-surface-rgb) / <alpha-value>)',
+          card: 'rgb(var(--night-card-rgb) / <alpha-value>)',
+          elevated: 'rgb(var(--night-elevated-rgb) / <alpha-value>)',
+          border: 'rgb(var(--night-border-rgb) / <alpha-value>)',
         },
       },
       fontFamily: {

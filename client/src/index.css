@@ -2,9 +2,70 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+html[data-theme='light-sky'] {
+  --night-bg: #121317;
+  --night-surface: #181a20;
+  --night-card: #1e2028;
+  --night-elevated: #262934;
+  --night-border: #2d303d;
+  --night-bg-rgb: 18 19 23;
+  --night-surface-rgb: 24 26 32;
+  --night-card-rgb: 30 32 40;
+  --night-elevated-rgb: 38 41 52;
+  --night-border-rgb: 45 48 61;
+  color-scheme: light;
+}
+
+html[data-theme='light-warm'] {
+  color-scheme: light;
+}
+
+/* Dark 1: Noapte grafit (neutru cald, accent indigo) */
+html[data-theme='dark-graphite'] {
+  --night-bg: #121317;
+  --night-surface: #181a20;
+  --night-card: #1e2028;
+  --night-elevated: #262934;
+  --night-border: #2d303d;
+  --night-bg-rgb: 18 19 23;
+  --night-surface-rgb: 24 26 32;
+  --night-card-rgb: 30 32 40;
+  --night-elevated-rgb: 38 41 52;
+  --night-border-rgb: 45 48 61;
+  --dark-accent: #6366f1;
+  --dark-accent-hover: #7c83fa;
+  --dark-ring: rgba(129, 140, 248, 0.35);
+  color-scheme: dark;
+}
+
+/* Dark 2: Noapte negru pur OLED (contrast maxim, accent albastru safir) */
+html[data-theme='dark-oled'] {
+  --night-bg: #050608;
+  --night-surface: #0b0d11;
+  --night-card: #11141b;
+  --night-elevated: #191e28;
+  --night-border: #232936;
+  --night-bg-rgb: 5 6 8;
+  --night-surface-rgb: 11 13 17;
+  --night-card-rgb: 17 20 27;
+  --night-elevated-rgb: 25 30 40;
+  --night-border-rgb: 35 41 54;
+  --dark-accent: #2563eb;
+  --dark-accent-hover: #3b82f6;
+  --dark-ring: rgba(59, 130, 246, 0.38);
+  color-scheme: dark;
+}
+
 @layer base {
   body {
     @apply font-sans text-sm transition-colors duration-200 bg-slate-50 text-slate-800 dark:bg-night-bg dark:text-[#f1f2f6];
+  }
+
+  /* Light 2: Zi caldă (ivoriu cald / hârtie mată, accent verde-salvie) */
+  html[data-theme='light-warm'] body {
+    background-color: #f5f1e8;
+    color: #292524;
   }
 
   .dark ::-webkit-scrollbar {
@@ -13,16 +74,16 @@
   }
 
   .dark ::-webkit-scrollbar-track {
-    background: #121317;
+    background: var(--night-bg);
   }
 
   .dark ::-webkit-scrollbar-thumb {
-    background: #2f3341;
+    background: var(--night-border);
     border-radius: 9999px;
   }
 
   .dark ::-webkit-scrollbar-thumb:hover {
-    background: #404558;
+    background: #3f4558;
   }
 }
 
@@ -44,7 +105,7 @@
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white font-medium px-4 py-2 text-sm transition disabled:opacity-50 disabled:cursor-not-allowed shadow-sm dark:shadow-indigo-950/40;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white font-medium px-4 py-2 text-sm transition disabled:opacity-50 disabled:cursor-not-allowed shadow-sm dark:shadow-black/40;
   }
 
   .btn-soft {
@@ -98,6 +159,81 @@
   .badge-slate {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 dark:bg-night-elevated dark:text-[#c4c9d8] dark:border dark:border-night-border;
   }
+}
+
+/* ========================================================================== */
+/* TEMA 2 (LIGHT WARM): Zi caldă | ivoriu mat, borduri nisip, accent salvie   */
+/* ========================================================================== */
+html[data-theme='light-warm'] .bg-slate-50,
+html[data-theme='light-warm'] .bg-slate-50\/80,
+html[data-theme='light-warm'] .bg-slate-50\/90,
+html[data-theme='light-warm'] .bg-slate-50\/70 {
+  background-color: #f5f1e8;
+}
+
+html[data-theme='light-warm'] aside,
+html[data-theme='light-warm'] header {
+  background-color: rgba(252, 249, 243, 0.94);
+  border-color: #e3dbce;
+}
+
+html[data-theme='light-warm'] .card {
+  background-color: #fffdf9;
+  border-color: #e5ddd0;
+  box-shadow: 0 2px 12px -4px rgba(120, 102, 74, 0.08);
+}
+
+html[data-theme='light-warm'] .input-field {
+  background-color: #fffefb;
+  border-color: #dcd3c4;
+  color: #292524;
+}
+
+html[data-theme='light-warm'] .input-field:focus {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16);
+}
+
+html[data-theme='light-warm'] .btn-primary {
+  background-color: #0f766e;
+  color: #ffffff;
+}
+
+html[data-theme='light-warm'] .btn-primary:hover:not(:disabled) {
+  background-color: #115e59;
+}
+
+html[data-theme='light-warm'] .btn-soft,
+html[data-theme='light-warm'] .btn-icon-theme {
+  background-color: #efe9dc;
+  border-color: #dfd6c5;
+  color: #44403c;
+}
+
+html[data-theme='light-warm'] .btn-soft:hover:not(:disabled),
+html[data-theme='light-warm'] .btn-icon-theme:hover {
+  background-color: #e6decd;
+}
+
+/* ========================================================================== */
+/* TEMA 4 (DARK OLED): Noapte negru pur | contrast OLED, accent albastru safir*/
+/* ========================================================================== */
+html[data-theme='dark-oled'] .btn-primary {
+  background-color: var(--dark-accent);
+  color: #ffffff;
+}
+
+html[data-theme='dark-oled'] .btn-primary:hover:not(:disabled) {
+  background-color: var(--dark-accent-hover);
+}
+
+html[data-theme='dark-oled'] .input-field:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px var(--dark-ring);
+}
+
+html[data-theme='dark-oled'] .card {
+  box-shadow: 0 4px 24px -8px rgba(0, 0, 0, 0.85);
 }
 
 /* Crisp print stylesheet for barcode labels */

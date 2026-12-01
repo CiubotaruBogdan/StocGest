@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ro">
+<html lang="ro" data-theme="light-sky">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,15 +7,28 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('stocgest_theme');
-          if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          var raw = localStorage.getItem('stocgest_theme');
+          var theme = 'light-sky';
+          if (raw === 'light-sky' || raw === 'light-warm' || raw === 'dark-graphite' || raw === 'dark-oled') {
+            theme = raw;
+          } else if (raw === 'dark') {
+            theme = 'dark-graphite';
+          } else if (raw === 'light') {
+            theme = 'light-sky';
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            theme = 'dark-graphite';
+          }
+          document.documentElement.dataset.theme = theme;
+          if (theme === 'dark-graphite' || theme === 'dark-oled') {
             document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-slate-50 text-slate-800 dark:bg-night-bg dark:text-slate-100 antialiased selection:bg-sky-200 selection:text-slate-900 dark:selection:bg-sky-800 dark:selection:text-white">
+  <body class="bg-slate-50 text-slate-800 dark:bg-night-bg dark:text-slate-100 antialiased selection:bg-sky-200 selection:text-slate-900 dark:selection:bg-indigo-700 dark:selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -13,8 +13,6 @@ import {
   Usb,
   Volume2,
   VolumeX,
-  Sun,
-  Moon,
   LogOut,
   Check,
   Plus,
@@ -33,8 +31,8 @@ import {
   WarehouseAudit,
 } from '../types';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import { useSoundFeedback } from '../hooks/useSoundFeedback';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { AuditScanHandler } from './PersonsPage';
 
 interface ScopedWarehouse {
@@ -111,7 +109,6 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
   registerScanHandler,
 }) => {
   const { user, logout, settings, canManageStock } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const { playSuccess, playError } = useSoundFeedback();
 
   // For Admin/Gestionar embedded mode: switch between Verifications and Verifier Scope Assignment
@@ -1416,18 +1413,7 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                onClick={toggleTheme}
-                className="btn-icon-theme"
-                title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-                aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
-              >
-                {isDark ? (
-                  <Sun className="w-4 h-4 text-amber-300" />
-                ) : (
-                  <Moon className="w-4 h-4 text-violet-500" />
-                )}
-              </button>
+              <ThemeToggleButton />
               <button
                 onClick={logout}
                 className="btn-soft text-xs py-1.5 px-3 text-rose-600 dark:text-rose-400"
