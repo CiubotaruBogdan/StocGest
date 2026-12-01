@@ -16,6 +16,7 @@ import { apiFetch, downloadFile } from '../api/client';
 import { GlobalOption, Product, Warehouse } from '../types';
 import { BarcodeDisplay } from '../components/BarcodeDisplay';
 import { useAuth } from '../context/AuthContext';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface ProductsPageProps {
   products: Product[];
@@ -43,6 +44,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   const [warehouseFilter, setWarehouseFilter] = useState<string>('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  useEscapeKey(() => setDetailProduct(null), Boolean(detailProduct));
 
   const tableGlobalOpts = globalOptions.filter((g) => g.show_in_table).slice(0, 3);
 
@@ -133,7 +135,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           <option value="">Toate gestiunile</option>
           {warehouses.map((w) => (
             <option key={w.id} value={String(w.id)}>
-              {w.code} — {w.name}
+              {w.code} · {w.name}
             </option>
           ))}
         </select>
@@ -212,7 +214,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                               <span className="badge-slate">{val}</span>
                             )
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-400">/</span>
                           )}
                         </td>
                       );
@@ -361,7 +363,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                     >
                       <div>
                         <div className="font-medium">
-                          {s.warehouse_code} — {s.warehouse_name}
+                          {s.warehouse_code} · {s.warehouse_name}
                         </div>
                         <div className="text-[11px] text-slate-400">{s.shelf_location || 'Fără raft'}</div>
                       </div>

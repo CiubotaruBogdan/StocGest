@@ -23,8 +23,8 @@ export function seedInitialData(): void {
       insertUser.run(
         'admin',
         'admin@institutie.local',
-        'Administrator Sistem',
-        'Serviciul IT & Administrare',
+        'Administrator sistem',
+        'Serviciul IT și administrare',
         adminHash,
         'administrator',
         'administrator',
@@ -77,8 +77,8 @@ export function seedInitialData(): void {
       VALUES (?, ?, ?, ?, ?, ?)
     `);
     db.transaction(() => {
-      insB.run('CORP-A', 'Pavilion A — Administrativ & Birouri', 'Str. Administrației nr. 1, Sector 1, București', 'S+P+2', 'Andrei Popescu', 'Sediu principal, secretariat, birotică și magazie centrală');
-      insB.run('CORP-B', 'Pavilion B — IT & Laboratoare', 'Str. Administrației nr. 1, Curtea interioară', 'P+2', 'Mihai Georgescu', 'Servere, infrastructură IT, laboratoare și servicii tehnice');
+      insB.run('CORP-A', 'Pavilion A · Administrativ & Birouri', 'Str. Administrației nr. 1, Sector 1, București', 'S+P+2', 'Andrei Popescu', 'Sediu principal, secretariat, birotică și magazie centrală');
+      insB.run('CORP-B', 'Pavilion B · IT & Laboratoare', 'Str. Administrației nr. 1, Curtea interioară', 'P+2', 'Mihai Georgescu', 'Servere, infrastructură IT, laboratoare și servicii tehnice');
       insB.run('ANEXA-T', 'Anexa Tehnică & Depozite', 'Str. Administrației nr. 3 (Acces auto)', 'P', 'Vasile Stoica', 'Depozit materiale întreținere, piese și echipamente PSI');
     })();
   }
@@ -120,7 +120,7 @@ export function seedInitialData(): void {
     const wCentral = insertWarehouse.run(
       'G-01',
       'Magazie Centrală',
-      'Corp A — Subsol, Camera S04',
+      'Corp A · Subsol, Camera S04',
       bA,
       wtMag,
       'Subsol, Camera S04',
@@ -131,7 +131,7 @@ export function seedInitialData(): void {
     const wIT = insertWarehouse.run(
       'G-02',
       'Gestiune IT & Echipamente',
-      'Corp B — Etaj 1, Camera 108',
+      'Corp B · Etaj 1, Camera 108',
       bB,
       wtIT,
       'Etaj 1, Camera 108',
@@ -142,7 +142,7 @@ export function seedInitialData(): void {
     const wBirotica = insertWarehouse.run(
       'G-03',
       'Birotică & Papetărie',
-      'Corp A — Parter, Camera P12',
+      'Corp A · Parter, Camera P12',
       bA,
       wtCons,
       'Parter, Camera P12',
@@ -153,7 +153,7 @@ export function seedInitialData(): void {
     const wTehnic = insertWarehouse.run(
       'G-04',
       'Întreținere & Tehnic',
-      'Anexa Tehnică — Depozit D2',
+      'Anexa Tehnică · Depozit D2',
       bAnexa,
       wtTeh,
       'Depozit D2',
@@ -281,7 +281,7 @@ export function seedInitialData(): void {
           { key: 'Ambalare bax', val: '5', unit: 'topuri/cutie' },
         ],
         stocks: [
-          { wh: wCentral, qty: 120, min: 30, shelf: 'Raft A1 — Nivel 1' },
+          { wh: wCentral, qty: 120, min: 30, shelf: 'Raft A1 · Nivel 1' },
           { wh: wBirotica, qty: 35, min: 15, shelf: 'Dulap B2' },
         ],
       },
@@ -308,7 +308,7 @@ export function seedInitialData(): void {
         ],
         stocks: [
           { wh: wIT, qty: 4, min: 6, shelf: 'Raft IT-03' },
-          { wh: wCentral, qty: 8, min: 4, shelf: 'Raft C2 — Nivel 2' },
+          { wh: wCentral, qty: 8, min: 4, shelf: 'Raft C2 · Nivel 2' },
         ],
       },
       {
@@ -334,7 +334,7 @@ export function seedInitialData(): void {
           { key: 'Sistem operare', val: 'Windows 11 Pro', unit: '' },
         ],
         stocks: [
-          { wh: wIT, qty: 6, min: 2, shelf: 'Seif IT — Raft S1' },
+          { wh: wIT, qty: 6, min: 2, shelf: 'Seif IT · Raft S1' },
         ],
       },
       {
@@ -359,7 +359,7 @@ export function seedInitialData(): void {
         ],
         stocks: [
           { wh: wBirotica, qty: 14, min: 20, shelf: 'Raft P4' },
-          { wh: wCentral, qty: 85, min: 25, shelf: 'Raft A3 — Nivel 3' },
+          { wh: wCentral, qty: 85, min: 25, shelf: 'Raft A3 · Nivel 3' },
         ],
       },
       {
@@ -384,7 +384,7 @@ export function seedInitialData(): void {
           { key: 'Interval verificare ISCIR', val: '12', unit: 'luni' },
         ],
         stocks: [
-          { wh: wTehnic, qty: 10, min: 5, shelf: 'Zona PSI — Zona 1' },
+          { wh: wTehnic, qty: 10, min: 5, shelf: 'Zona PSI · Zona 1' },
           { wh: wCentral, qty: 3, min: 4, shelf: 'Hol Acces S04' },
         ],
       },
@@ -410,7 +410,7 @@ export function seedInitialData(): void {
           { key: 'Temperatură culoare', val: '4000', unit: 'K' },
         ],
         stocks: [
-          { wh: wTehnic, qty: 42, min: 15, shelf: 'Raft E2 — Electrice' },
+          { wh: wTehnic, qty: 42, min: 15, shelf: 'Raft E2 · Electrice' },
         ],
       },
     ];
@@ -486,7 +486,7 @@ export function seedInitialData(): void {
         'Andrei Popescu',
         'Serviciul Aprovizionare & Gestiune',
         'Șef Serviciu / Gestionar',
-        'Corp A — Parter, Cam. P08',
+        'Corp A · Parter, Cam. P08',
         '021-310-1101',
         'andrei.popescu@institutie.local',
         'Responsabil inventar logistic și recepții'
@@ -497,7 +497,7 @@ export function seedInitialData(): void {
         'Elena Dumitrescu',
         'Secretariat General',
         'Consilier Principal',
-        'Corp A — Etaj 1, Cam. 102',
+        'Corp A · Etaj 1, Cam. 102',
         '021-310-1102',
         'elena.dumitrescu@institutie.local',
         'Dotare birou secretariat și arhivare'
@@ -508,7 +508,7 @@ export function seedInitialData(): void {
         'Mihai Georgescu',
         'Serviciul IT & Digitalizare',
         'Inginer Sistem',
-        'Corp B — Etaj 1, Cam. 108',
+        'Corp B · Etaj 1, Cam. 108',
         '021-310-1108',
         'mihai.georgescu@institutie.local',
         'Echipamente administrare infrastructură'
@@ -547,7 +547,7 @@ export function seedInitialData(): void {
     const info = db
       .prepare(
         `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, approved_by, approved_at)
-         VALUES ('verificator', 'verificator@institutie.local', 'Radu Ionescu', 'Comisia de Inventariere', ?, 'verificator', 'verificator', 'approved', ?, datetime('now'))`
+         VALUES ('verificator', 'verificator@institutie.local', 'Radu Ionescu', 'Comisia de inventariere', ?, 'verificator', 'verificator', 'approved', ?, datetime('now'))`
       )
       .run(verifHash, adminId);
     verifierId = info.lastInsertRowid as number;

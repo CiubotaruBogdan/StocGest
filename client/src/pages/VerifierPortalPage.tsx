@@ -424,7 +424,7 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
 
   const sessionTitle = session
     ? session.kind === 'warehouse'
-      ? `Gestiune: ${session.audit.warehouse_code} — ${session.audit.warehouse_name}`
+      ? `Gestiune: ${session.audit.warehouse_code} · ${session.audit.warehouse_name}`
       : `Persoană: ${session.audit.person_name || ''}${session.audit.person_department ? ` (${session.audit.person_department})` : ''}`
     : '';
 
@@ -984,7 +984,7 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
                                   {w.name}
                                 </div>
                                 <div className="text-[11px] text-slate-400 truncate">
-                                  {w.location || '—'}
+                                  {w.location || '/'}
                                   {w.manager_name ? ` · Gestionar: ${w.manager_name}` : ''}
                                 </div>
                               </div>
@@ -1146,7 +1146,7 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
               {/* 2. Assigned Persons (Individual inventory verification) */}
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <span className="p-2 rounded-xl bg-teal-100/90 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">
+                  <span className="p-2 rounded-xl bg-teal-100/90 dark:bg-teal-900/40 text-teal-700 dark:text-indigo-300">
                     <Users className="w-4 h-4" />
                   </span>
                   <div>
@@ -1301,7 +1301,7 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
         </div>
       )}
 
-      {/* Printable Proces-Verbal for active/inspected verification */}
+      {/* Printable Proces-verbal for active/inspected verification */}
       {session && (
         <div id="print-verifier-area" className="hidden print:block text-black bg-white">
           <div className="flex justify-between items-start border-b border-black pb-3 mb-4">
@@ -1319,8 +1319,8 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
 
           <h1 className="text-center font-bold text-base uppercase mb-3">
             {session.kind === 'warehouse'
-              ? `Proces-Verbal de Verificare Gestiune (#${session.audit.id})`
-              : `Proces-Verbal de Inventariere pe Persoană (#${session.audit.id})`}
+              ? `Proces-verbal de Verificare Gestiune (#${session.audit.id})`
+              : `Proces-verbal de Inventariere pe Persoană (#${session.audit.id})`}
           </h1>
 
           <div className="text-xs mb-4">
@@ -1404,7 +1404,7 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-sm text-slate-900 dark:text-white">
-                    StocGest · Portal Verificator
+                    StocGest · Portal verificator
                   </span>
                   <span className="badge-peach text-[10px]">Verificator</span>
                 </div>
@@ -1419,8 +1419,8 @@ export const VerifierPortalPage: React.FC<VerifierPortalPageProps> = ({
               <button
                 onClick={toggleTheme}
                 className="btn-icon-theme"
-                title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
-                aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+                title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
+                aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
               >
                 {isDark ? (
                   <Sun className="w-4 h-4 text-amber-300" />

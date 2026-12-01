@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    @apply font-sans text-sm transition-colors duration-200 bg-slate-50 text-slate-800 dark:bg-night-bg dark:text-[#e6f0f2];
+    @apply font-sans text-sm transition-colors duration-200 bg-slate-50 text-slate-800 dark:bg-night-bg dark:text-[#f1f2f6];
   }
 
   .dark ::-webkit-scrollbar {
@@ -13,26 +13,26 @@
   }
 
   .dark ::-webkit-scrollbar-track {
-    background: #0a1013;
+    background: #121317;
   }
 
   .dark ::-webkit-scrollbar-thumb {
-    background: #243842;
+    background: #2f3341;
     border-radius: 9999px;
   }
 
   .dark ::-webkit-scrollbar-thumb:hover {
-    background: #314b58;
+    background: #404558;
   }
 }
 
 @layer components {
   .card {
-    @apply bg-white dark:bg-night-card border border-slate-200/80 dark:border-night-border rounded-2xl shadow-sm shadow-slate-200/40 dark:shadow-[0_6px_24px_-12px_rgba(0,0,0,0.65)];
+    @apply bg-white dark:bg-night-card border border-slate-200/80 dark:border-night-border rounded-2xl shadow-sm shadow-slate-200/40 dark:shadow-[0_4px_20px_-8px_rgba(0,0,0,0.45)];
   }
 
   .input-field {
-    @apply w-full rounded-xl border border-slate-200 dark:border-night-border bg-white dark:bg-night-surface px-3.5 py-2 text-sm text-slate-800 dark:text-[#e6f0f2] placeholder:text-slate-400 dark:placeholder:text-[#65808b] focus:outline-none focus:ring-2 focus:ring-sky-300/60 dark:focus:ring-teal-400/35 focus:border-sky-400 dark:focus:border-teal-400 transition;
+    @apply w-full rounded-xl border border-slate-200 dark:border-night-border bg-white dark:bg-night-surface px-3.5 py-2 text-sm text-slate-800 dark:text-[#f1f2f6] placeholder:text-slate-400 dark:placeholder:text-[#6c7288] focus:outline-none focus:ring-2 focus:ring-sky-300/60 dark:focus:ring-indigo-400/35 focus:border-sky-400 dark:focus:border-indigo-400 transition;
   }
 
   .input-field:user-invalid {
@@ -44,59 +44,59 @@
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-[#061215] font-medium px-4 py-2 text-sm transition disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white font-medium px-4 py-2 text-sm transition disabled:opacity-50 disabled:cursor-not-allowed shadow-sm dark:shadow-indigo-950/40;
   }
 
   .btn-soft {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-night-surface dark:hover:bg-night-elevated text-slate-700 dark:text-[#cfe0e5] border border-slate-200/70 dark:border-night-border font-medium px-3.5 py-2 text-sm transition disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-night-elevated dark:hover:bg-[#303442] text-slate-700 dark:text-[#d8dce8] border border-slate-200/70 dark:border-night-border font-medium px-3.5 py-2 text-sm transition disabled:opacity-50;
   }
 
   .btn-icon-theme {
-    @apply inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-night-card dark:hover:bg-night-elevated text-slate-700 dark:text-amber-300 border border-slate-200/80 dark:border-night-border transition shrink-0;
+    @apply inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-night-elevated dark:hover:bg-[#303442] text-slate-700 dark:text-amber-300 border border-slate-200/80 dark:border-night-border transition shrink-0;
   }
 
   .btn-pastel-sky {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-100/85 hover:bg-sky-200/85 dark:bg-[#103042] dark:hover:bg-[#163f56] text-sky-800 dark:text-sky-200 border border-sky-200/90 dark:border-sky-500/35 font-medium px-3 py-1.5 text-sm transition;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-100/85 hover:bg-sky-200/85 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 text-sky-800 dark:text-sky-200 border border-sky-200/90 dark:border-sky-400/25 font-medium px-3 py-1.5 text-sm transition;
   }
 
   .btn-pastel-mint {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-100/85 hover:bg-emerald-200/85 dark:bg-[#0f332c] dark:hover:bg-[#14443b] text-emerald-800 dark:text-teal-200 border border-emerald-200/90 dark:border-teal-500/35 font-medium px-3 py-1.5 text-sm transition;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-100/85 hover:bg-emerald-200/85 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200 border border-emerald-200/90 dark:border-emerald-400/25 font-medium px-3 py-1.5 text-sm transition;
   }
 
   .btn-pastel-rose {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-100/85 hover:bg-rose-200/85 dark:bg-[#3a1822] dark:hover:bg-[#4a1e2b] text-rose-800 dark:text-rose-200 border border-rose-200/90 dark:border-rose-500/35 font-medium px-3 py-1.5 text-sm transition;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-100/85 hover:bg-rose-200/85 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-800 dark:text-rose-200 border border-rose-200/90 dark:border-rose-400/25 font-medium px-3 py-1.5 text-sm transition;
   }
 
   .btn-pastel-lavender {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-violet-100/85 hover:bg-violet-200/85 dark:bg-[#272042] dark:hover:bg-[#332a57] text-violet-800 dark:text-violet-200 border border-violet-200/90 dark:border-violet-400/35 font-medium px-3 py-1.5 text-sm transition;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-violet-100/85 hover:bg-violet-200/85 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-violet-800 dark:text-indigo-200 border border-violet-200/90 dark:border-indigo-400/25 font-medium px-3 py-1.5 text-sm transition;
   }
 
   .btn-pastel-peach {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-100/85 hover:bg-amber-200/85 dark:bg-[#3b2a14] dark:hover:bg-[#4d371a] text-amber-800 dark:text-amber-200 border border-amber-200/90 dark:border-amber-400/35 font-medium px-3 py-1.5 text-sm transition;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-100/85 hover:bg-amber-200/85 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 border border-amber-200/90 dark:border-amber-400/25 font-medium px-3 py-1.5 text-sm transition;
   }
 
   .badge-sky {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-sky-100/90 text-sky-800 dark:bg-[#103042] dark:text-sky-200 dark:border dark:border-sky-500/25;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-sky-100/90 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200 dark:border dark:border-sky-400/25;
   }
 
   .badge-mint {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-100/90 text-emerald-800 dark:bg-[#0f332c] dark:text-teal-200 dark:border dark:border-teal-400/25;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-emerald-100/90 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200 dark:border dark:border-emerald-400/25;
   }
 
   .badge-peach {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-amber-100/90 text-amber-800 dark:bg-[#3b2a14] dark:text-amber-200 dark:border dark:border-amber-400/25;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-amber-100/90 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200 dark:border dark:border-amber-400/25;
   }
 
   .badge-rose {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-rose-100/90 text-rose-800 dark:bg-[#3a1822] dark:text-rose-200 dark:border dark:border-rose-400/25;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-rose-100/90 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200 dark:border dark:border-rose-400/25;
   }
 
   .badge-lavender {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-violet-100/90 text-violet-800 dark:bg-[#272042] dark:text-violet-200 dark:border dark:border-violet-400/25;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-violet-100/90 text-violet-800 dark:bg-indigo-500/15 dark:text-indigo-200 dark:border dark:border-indigo-400/25;
   }
 
   .badge-slate {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 dark:bg-night-elevated dark:text-[#b4c8cf] dark:border dark:border-night-border;
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 dark:bg-night-elevated dark:text-[#c4c9d8] dark:border dark:border-night-border;
   }
 }
 

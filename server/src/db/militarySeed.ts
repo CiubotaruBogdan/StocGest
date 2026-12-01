@@ -77,7 +77,7 @@ export function resetEntirePlatform(): void {
     const initialAdminHash = bcrypt.hashSync('admin', 10);
     db.prepare(
       `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, must_change_password, approved_at)
-       VALUES ('admin', 'admin@institutie.local', 'Administrator Sistem', 'Administrare Sistem', ?, 'administrator', 'administrator', 'approved', 1, datetime('now'))`
+       VALUES ('admin', 'admin@institutie.local', 'Administrator sistem', 'Administrare sistem', ?, 'administrator', 'administrator', 'approved', 1, datetime('now'))`
     ).run(initialAdminHash);
   })();
 }
@@ -199,7 +199,7 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
     ).lastInsertRowid as number;
     const wtSm = insWT.run(
       'BIROTICA_SM',
-      'Birotică și Consumabile Stat Major',
+      'Birotică și consumabile Stat Major',
       'slate',
       'Hârtie copiator, dosare, registre și consumabile administrative',
       5
@@ -253,7 +253,7 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
     ).lastInsertRowid as number;
     const wSm = insWh.run(
       'G-SM',
-      'Birotică și Consumabile Comandament',
+      'Birotică și consumabile Comandament',
       'Pavilion Comandament · Parter, Cam. 12',
       bCmd,
       wtSm,
@@ -286,7 +286,7 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
         username: 'verificator.um',
         email: 'dan.tudor@um01482.mil.local',
         full_name: 'Mr. Dan Tudor',
-        department: 'Comisia de Inventariere U.M. 01482',
+        department: 'Comisia de inventariere U.M. 01482',
         pass: 'Comisie#2026!',
         role: 'verificator',
         status: 'approved',
@@ -873,7 +873,7 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
       }
     }
 
-    // 9. Arondări verificatori (Comisia de Inventariere U.M. 01482)
+    // 9. Arondări verificatori (Comisia de inventariere U.M. 01482)
     const verif1 = db
       .prepare("SELECT id FROM users WHERE LOWER(username) = 'verificator.um'")
       .get() as { id: number } | undefined;

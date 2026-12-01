@@ -381,13 +381,13 @@ export function initDatabase(): void {
     const initialHash = bcrypt.hashSync('admin', 10);
     db.prepare(
       `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, must_change_password, approved_at)
-       VALUES ('admin', 'admin@institutie.local', 'Administrator Sistem', 'Administrare Sistem', ?, 'administrator', 'administrator', 'approved', 1, datetime('now'))`
+       VALUES ('admin', 'admin@institutie.local', 'Administrator sistem', 'Administrare sistem', ?, 'administrator', 'administrator', 'approved', 1, datetime('now'))`
     ).run(initialHash);
   }
 
   const defaultSettings: Record<string, string> = {
     setup_completed: existingAdmin ? 'true' : 'false',
-    institution_name: 'Instituție Publică — Sistem Gestiune Stocuri',
+    institution_name: 'Instituție publică, sistem de gestiune a stocurilor',
     institution_short_name: 'StocGest',
     institution_cui: 'RO12345678',
     institution_address: 'Str. Administrației nr. 1, Sector 1, București',

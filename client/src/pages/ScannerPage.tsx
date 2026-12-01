@@ -168,7 +168,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               data-scanner-input="true"
               value={manualInput}
               onChange={(e) => setManualInput(e.target.value)}
-              placeholder="Gata de scanare — apropie cititorul de codul de bare sau introdu manual și apasă Enter..."
+              placeholder="Gata de scanare · apropie cititorul de codul de bare sau introdu manual și apasă Enter..."
               className="input-field pl-11 py-3 text-base font-mono"
             />
           </div>

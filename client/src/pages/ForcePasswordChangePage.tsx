@@ -60,8 +60,8 @@ export const ForcePasswordChangePage: React.FC = () => {
         <button
           onClick={toggleTheme}
           className="btn-icon-theme"
-          title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
-          aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+          title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
+          aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
         >
           {isDark ? (
             <Sun className="w-4 h-4 text-amber-300" />
@@ -80,7 +80,7 @@ export const ForcePasswordChangePage: React.FC = () => {
 
       <div className="w-full max-w-md space-y-5">
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-amber-100/90 dark:bg-[#3b2a14] text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto border border-amber-200/80 dark:border-amber-400/25">
+          <div className="w-12 h-12 rounded-2xl bg-amber-100/90 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto border border-amber-200/80 dark:border-amber-400/25">
             <ShieldAlert className="w-6 h-6" strokeWidth={1.75} />
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
@@ -93,7 +93,7 @@ export const ForcePasswordChangePage: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="card p-6 space-y-4" noValidate>
           {error && (
-            <div className="rounded-xl px-4 py-3 text-xs bg-rose-50 dark:bg-[#3a1822] border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-200">
+            <div className="rounded-xl px-4 py-3 text-xs bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/25 text-rose-700 dark:text-rose-200">
               {error}
             </div>
           )}

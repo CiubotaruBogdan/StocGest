@@ -83,7 +83,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(config.port, config.host, () => {
   console.log('==============================================================');
-  console.log('  StocGest On-Premises v1.3.0 — Sistem Gestiune Stocuri');
+  console.log('  StocGest On-Premises v1.4.0 | Sistem Gestiune Stocuri');
   console.log(`  URL local:   http://localhost:${config.port}`);
   console.log(`  Ascultă pe:  ${config.host}:${config.port}`);
   console.log(`  Bază date:   ${config.dbPath}`);

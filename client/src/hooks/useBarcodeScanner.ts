@@ -78,7 +78,7 @@ export function useBarcodeScanner({
         }
 
         if (lastTimeRef.current && delta > maxKeystrokeDelayMs) {
-          // Too slow to be part of the same barcode burst — start fresh
+          // Too slow to be part of the same barcode burst · start fresh
           bufferRef.current = e.key;
         } else {
           bufferRef.current += e.key;

@@ -3,6 +3,7 @@ import { Plus, Edit3, Trash2, X, SlidersHorizontal } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { GlobalOption } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface GlobalOptionsPageProps {
   options: GlobalOption[];
@@ -21,6 +22,7 @@ export const GlobalOptionsPage: React.FC<GlobalOptionsPageProps> = ({ options, o
   const { isAdmin } = useAuth();
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<GlobalOption | null>(null);
+  useEscapeKey(() => setShowModal(false), showModal);
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -193,7 +195,7 @@ export const GlobalOptionsPage: React.FC<GlobalOptionsPageProps> = ({ options, o
 
               <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-night-border flex justify-between">
                 <span>Ordine: #{opt.sort_order}</span>
-                <span>Implicit: {opt.default_value || '—'}</span>
+                <span>Implicit: {opt.default_value || '/'}</span>
               </div>
             </div>
           );

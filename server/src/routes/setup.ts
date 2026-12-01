@@ -82,7 +82,7 @@ const completeSetupSchema = z.object({
       username: z.string().trim().min(3, 'Username administrator minim 3 caractere.').max(50),
       full_name: z.string().trim().min(2, 'Numele administratorului este obligatoriu.').max(120),
       email: z.string().trim().email('Email administrator invalid.'),
-      department: z.string().trim().max(120).optional().default('Administrare Sistem'),
+      department: z.string().trim().max(120).optional().default('Administrare sistem'),
       password: z.string().min(12, 'Parola administratorului trebuie să aibă minim 12 caractere.').max(120),
     })
     .optional(),
@@ -158,7 +158,7 @@ function getAuthenticatedAdminFromHeader(req: Request): (AuthUser & { must_chang
 function roleDisplayName(role: string): string {
   switch (role) {
     case 'administrator':
-      return 'Administrator Sistem';
+      return 'Administrator sistem';
     case 'gestionar':
       return 'Gestionar';
     case 'verificator':
@@ -415,7 +415,7 @@ router.post('/complete', async (req: Request, res: Response) => {
             `INSERT INTO users (username, email, full_name, department, password_hash, role, requested_role, status, must_change_password, approved_at)
              VALUES (?, ?, ?, ?, ?, 'administrator', 'administrator', 'approved', 0, datetime('now'))`
           )
-          .run(a.username, a.email, a.full_name, a.department || 'Administrare Sistem', hash);
+          .run(a.username, a.email, a.full_name, a.department || 'Administrare sistem', hash);
         actorAdminId = info.lastInsertRowid as number;
         const adminRow = db
           .prepare(

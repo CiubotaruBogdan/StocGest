@@ -1,4 +1,4 @@
-# StocGest — Platformă On-Premises de Gestiune a Stocurilor (`v1.4.0`)
+# StocGest · Platformă On-Premises de Gestiune a Stocurilor (`v1.4.0`)
 
 **StocGest** este o aplicație web complet **on-premises** (self-hosted, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare pe roluri cu aprobare conturi de către administrator, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile și management pe gestiuni.
 
@@ -12,7 +12,7 @@
 |---|---|
 | ![Autentificare StocGest](docs/screenshots/01-login-light.png) | ![Panou principal StocGest](docs/screenshots/02-dashboard-light.png) |
 
-| Scanner cod de bare — Produs identificat (Mod Zi) | Scanner cod de bare — Eroare produs neînregistrat (Mod Night) |
+| Scanner cod de bare · Produs identificat (Mod Zi) | Scanner cod de bare · Eroare produs neînregistrat (Mod Night) |
 |---|---|
 | ![Scanner produs găsit](docs/screenshots/03-scanner-found-light.png) | ![Scanner eroare Mod Night](docs/screenshots/04-scanner-error-night.png) |
 
@@ -40,8 +40,8 @@
    - Orice cont nou creat din ecranul **Cont nou** intră automat în starea **`În așteptare`** (`pending`) și nu se poate autentifica până nu este aprobat explicit de un Administrator.
 
 3. **Integrare Scanner Cod de Bare (USB HID & Serial COM)**
-   - **USB HID / Bluetooth (Keyboard Wedge)**: funcționează plug-and-play cu orice cititor fizic conectat la PC — detectează automat scanările rapide din întreaga aplicație și din terminalul **Scanner cod bare**.
-   - **Conectare directă Serial / USB-VCP (Port COM)**: buton dedicat *Conectează cititor COM* (Web Serial API în Chrome / Edge) cu selecție baud rate (`9600`–`115200`).
+   - **USB HID / Bluetooth (Keyboard Wedge)**: funcționează plug-and-play cu orice cititor fizic conectat la PC · detectează automat scanările rapide din întreaga aplicație și din terminalul **Scanner cod bare**.
+   - **Conectare directă Serial / USB-VCP (Port COM)**: buton dedicat *Conectează cititor COM* (Web Serial API în Chrome / Edge) cu selecție baud rate (`9600` / `115200`).
    - **Afișare instantă produs & alertă eroare**:
      - Dacă produsul există: confirmare audio offline (Web Audio API) + fișa completă a produsului (stoc pe fiecare gestiune, locație raft, opțiuni generale, opțiuni custom, cod de bare și acțiuni rapide de stoc).
      - Dacă produsul **nu este introdus**: semnal audio distinct de eroare + banner roșu clar (`EROARE: Produsul cu codul de bare "..." nu este introdus în aplicație!`) + buton rapid pentru adăugarea produsului cu codul scanat.
@@ -54,7 +54,7 @@
 
 5. **Produse Configurabile (Opțiuni Generale + Opțiuni Custom / Produs)**
    - **Opțiuni generale customizabile**: atribute definite la nivel de instituție (Listă predefinită, Text, Numeric, Da/Nu, Dată, unitate de măsură, obligatoriu, vizibil în tabel).
-   - **Opțiuni custom per produs**: perechi cheie–valoare–unitate nelimitate, specifice fiecărui produs individual (ex. *Memorie RAM*, *Gramaj*, *Compatibilitate imprimantă*, *Agent stingere*).
+   - **Opțiuni custom per produs**: perechi cheie / valoare / unitate nelimitate, specifice fiecărui produs individual (ex. *Memorie RAM*, *Gramaj*, *Compatibilitate imprimantă*, *Agent stingere*).
 
 6. **Management Produse pe Gestiuni**
    - Administrare multiple gestiuni (cod, denumire, gestionar responsabil, locație fizică).
@@ -63,7 +63,7 @@
 
 7. **Gestiune pe Persoană (Inventar Personal & Inventariere prin Scanare)**
    - Evidență nominală a persoanelor/angajaților (marcă, departament, funcție, birou) și a bunurilor aflate în custodia fiecăruia.
-   - **Predare din gestiune către persoană** (cu nr. inventar/serie și nr. PV) — scade atomic stocul din gestiunea sursă și înregistrează mișcarea `OUT`.
+   - **Predare din gestiune către persoană** (cu nr. inventar/serie și nr. PV) · scade atomic stocul din gestiunea sursă și înregistrează mișcarea `OUT`.
    - **Restituire totală/parțială în gestiune** (reintroduce atomic în stocul gestiunii) și **transfer direct între persoane**.
    - **Inventariere rapidă pe persoană cu checklist prin scanare**: pornește o sesiune de verificare unde cititorul USB HID / Serial COM bifează direct bunurile din checklist (recunoaște atât codul de bare, cât și nr. de inventar), afișează progresul live (`%`), semnalează bunurile lipsă, plusurile, bunurile care aparțin altei persoane sau codurile neînregistrate, cu **Export CSV** și **Tipărire Fișă / Proces-Verbal de inventariere**.
 
@@ -72,7 +72,7 @@
    - **Verificare prin scanare a unei gestiuni întregi**: compară stocul scriptic al întregii gestiuni cu scanările faptice de pe raft, cu filtre rapide (`Toate` / `Rămase` / `Verificate` / `Plus`), confirmare rapidă pe cantitate și generare Proces-Verbal.
    - **Arondare verificatori**: din meniul **Verificări & inventar → Arondare verificatori**, Administratorul sau Gestionarul bifează rapid exact ce gestiuni și ce persoane poate verifica fiecare verificator (acces restricționat strict pe backend cu `403` pe tot ce nu este arondat).
 
-9. **Asistent Instalare & Configurare Platformă — Installer Walkthrough (NOU în `v1.3.0`)**
+9. **Asistent Instalare & Configurare Platformă · Installer Walkthrough (NOU în `v1.3.0`)**
    - La o **instalare curată de producție** (`SEED_DEMO_DATA=false`), la prima accesare în browser se deschide automat **Installer-ul ghidat în 6 pași**:
      1. **Instituție & Adresă**: denumire oficială, acronim, CUI/CIF, adresă sediu, localitate, telefon, email oficial și director/conducător instituție.
      2. **Pavilioane / Corpuri de clădire**: cod, denumire, adresă/punct de lucru, etaje/zone, responsabil clădire (cu șablon rapid editabil).
@@ -99,7 +99,7 @@ git clone https://github.com/CiubotaruBogdan/StocGest.git
 cd StocGest
 ```
 
-### 2. Varianta A — Docker Compose (Recomandată)
+### 2. Varianta A · Docker Compose (Recomandată)
 
 ```bash
 cp .env.example .env
@@ -110,7 +110,7 @@ Aplicația pornește automat și este disponibilă la:
 - Local: `http://localhost:3000`
 - În rețeaua instituției (LAN): `http://<IP-SERVER>:3000`
 
-### 3. Varianta B — Direct cu Node.js (`>= 18`, recomandat `v20` / `v22` LTS)
+### 3. Varianta B · Direct cu Node.js (`>= 18`, recomandat `v20` / `v22` LTS)
 
 **Linux / macOS:**
 ```bash

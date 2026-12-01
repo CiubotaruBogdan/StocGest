@@ -18,6 +18,7 @@ import {
 import { apiFetch } from '../api/client';
 import { Building, PastelColor, Product, Warehouse, WarehouseType } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface WarehouseProductRow {
   id: number;
@@ -63,6 +64,8 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
   const [showWhModal, setShowWhModal] = useState(false);
   const [editingWh, setEditingWh] = useState<Warehouse | null>(null);
   const [whCode, setWhCode] = useState('');
+
+  useEscapeKey(() => setShowWhModal(false), showWhModal);
   const [whName, setWhName] = useState('');
   const [whLocation, setWhLocation] = useState('');
   const [whBuildingId, setWhBuildingId] = useState<string>('');
@@ -74,6 +77,7 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
 
   // Assign existing product to current warehouse modal
   const [showAssignModal, setShowAssignModal] = useState(false);
+  useEscapeKey(() => setShowAssignModal(false), showAssignModal);
   const [assignProductId, setAssignProductId] = useState<number>(0);
   const [assignQty, setAssignQty] = useState('1');
   const [assignMin, setAssignMin] = useState('0');
@@ -273,7 +277,7 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
               <option value="">Toate pavilioanele ({buildings.length})</option>
               {buildings.map((b) => (
                 <option key={b.id} value={String(b.id)}>
-                  {b.code} — {b.name}
+                  {b.code} · {b.name}
                 </option>
               ))}
             </select>
@@ -402,7 +406,7 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
           <div className="p-4 border-b border-slate-200/70 dark:border-night-border flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold">
-                Produse în {selectedWarehouse.code} — {selectedWarehouse.name}
+                Produse în {selectedWarehouse.code} · {selectedWarehouse.name}
               </h3>
               <p className="text-xs text-slate-400">{selectedWarehouse.description || selectedWarehouse.location}</p>
             </div>
@@ -484,7 +488,7 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
                           </div>
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                          {row.shelf_location || <span className="text-slate-400">—</span>}
+                          {row.shelf_location || <span className="text-slate-400">/</span>}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold">
                           <span className={row.is_low_stock ? 'badge-rose' : 'badge-mint'}>
@@ -606,10 +610,10 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
                     onChange={(e) => setWhBuildingId(e.target.value)}
                     className="input-field text-xs"
                   >
-                    <option value="">— Fără pavilion —</option>
+                    <option value="">Fără pavilion</option>
                     {buildings.map((b) => (
                       <option key={b.id} value={String(b.id)}>
-                        {b.code} — {b.name}
+                        {b.code} · {b.name}
                       </option>
                     ))}
                   </select>
@@ -621,7 +625,7 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
                     onChange={(e) => setWhTypeId(e.target.value)}
                     className="input-field text-xs"
                   >
-                    <option value="">— General —</option>
+                    <option value="">General</option>
                     {warehouseTypes.map((wt) => (
                       <option key={wt.id} value={String(wt.id)}>
                         {wt.name}
@@ -636,7 +640,7 @@ export const WarehousesPage: React.FC<WarehousesPageProps> = ({
                   type="text"
                   value={whLocation}
                   onChange={(e) => setWhLocation(e.target.value)}
-                  placeholder="ex. Corp B — Etaj 2, Camera 204"
+                  placeholder="ex. Corp B · Etaj 2, Camera 204"
                   className="input-field"
                 />
               </div>

@@ -102,7 +102,7 @@ export const MovementsPage: React.FC<MovementsPageProps> = ({ warehouses }) => {
           <option value="">Toate gestiunile</option>
           {warehouses.map((w) => (
             <option key={w.id} value={String(w.id)}>
-              {w.code} — {w.name}
+              {w.code} · {w.name}
             </option>
           ))}
         </select>
@@ -154,7 +154,7 @@ export const MovementsPage: React.FC<MovementsPageProps> = ({ warehouses }) => {
                       {m.created_at.slice(0, 16)}
                     </td>
                     <td className="py-2.5 px-4 whitespace-nowrap">{badge(m.movement_type)}</td>
-                    <td className="py-2.5 px-4 font-mono">{m.document_no || '—'}</td>
+                    <td className="py-2.5 px-4 font-mono">{m.document_no || '/'}</td>
                     <td className="py-2.5 px-4">
                       <div className="font-medium">{m.product_name}</div>
                       <div className="font-mono text-[10px] text-slate-400">{m.product_barcode}</div>
@@ -162,7 +162,7 @@ export const MovementsPage: React.FC<MovementsPageProps> = ({ warehouses }) => {
                     <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {m.movement_type === 'TRANSFER'
                         ? `${m.from_warehouse_code} → ${m.to_warehouse_code}`
-                        : m.to_warehouse_code || m.from_warehouse_code || '—'}
+                        : m.to_warehouse_code || m.from_warehouse_code || '/'}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono font-semibold whitespace-nowrap">
                       {m.movement_type === 'OUT' ? '-' : m.movement_type === 'IN' ? '+' : ''}
@@ -172,7 +172,7 @@ export const MovementsPage: React.FC<MovementsPageProps> = ({ warehouses }) => {
                       {m.user_name || 'Sistem'}
                     </td>
                     <td className="py-2.5 px-4 text-slate-500 max-w-[200px] truncate" title={m.notes}>
-                      {m.notes || '—'}
+                      {m.notes || '/'}
                     </td>
                   </tr>
                 ))

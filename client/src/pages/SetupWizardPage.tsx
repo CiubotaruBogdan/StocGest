@@ -136,12 +136,12 @@ const COLOR_OPTIONS: Array<{ value: PastelColor; label: string; badgeClass: stri
 ];
 
 const STEPS = [
-  { id: 1, title: 'Securitate & Instituție', short: 'Instituție', icon: Building2 },
-  { id: 2, title: 'Pavilioane / Clădiri', short: 'Pavilioane', icon: MapPin },
+  { id: 1, title: 'Securitate și instituție', short: 'Instituție', icon: Building2 },
+  { id: 2, title: 'Pavilioane / clădiri', short: 'Pavilioane', icon: MapPin },
   { id: 3, title: 'Tipuri de gestiuni', short: 'Tipuri gestiuni', icon: Layers },
-  { id: 4, title: 'Responsabili & Conturi', short: 'Responsabili', icon: Users },
-  { id: 5, title: 'Gestiuni & Arondare', short: 'Gestiuni', icon: WarehouseIcon },
-  { id: 6, title: 'Coduri bare & Finalizare', short: 'Finalizare', icon: CheckCircle2 },
+  { id: 4, title: 'Responsabili și conturi', short: 'Responsabili', icon: Users },
+  { id: 5, title: 'Gestiuni și arondare', short: 'Gestiuni', icon: WarehouseIcon },
+  { id: 6, title: 'Coduri bare și finalizare', short: 'Finalizare', icon: CheckCircle2 },
 ];
 
 function roleLabel(role: UserRole | string): string {
@@ -181,10 +181,10 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
   const [copiedUser, setCopiedUser] = useState<string | null>(null);
 
   // Step 1: Mandatory Admin Security + Institution & Address
-  const [adminFullName, setAdminFullName] = useState('Administrator Sistem');
+  const [adminFullName, setAdminFullName] = useState('Administrator sistem');
   const [adminUsername, setAdminUsername] = useState('admin');
   const [adminEmail, setAdminEmail] = useState('admin@institutie.local');
-  const [adminDept, setAdminDept] = useState('Administrare Sistem');
+  const [adminDept, setAdminDept] = useState('Administrare sistem');
   const [adminNewPassword, setAdminNewPassword] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
 
@@ -225,10 +225,10 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
         setMustChangeAdminPass(Boolean(cfg.admin_must_change_password) || !cfg.has_admin);
 
         if (cfg.current_admin) {
-          setAdminFullName(cfg.current_admin.full_name || 'Administrator Sistem');
+          setAdminFullName(cfg.current_admin.full_name || 'Administrator sistem');
           setAdminUsername(cfg.current_admin.username || 'admin');
           setAdminEmail(cfg.current_admin.email || 'admin@institutie.local');
-          setAdminDept(cfg.current_admin.department || 'Administrare Sistem');
+          setAdminDept(cfg.current_admin.department || 'Administrare sistem');
         }
 
         const s = cfg.settings || {};
@@ -293,19 +293,19 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
             },
             {
               code: 'IT_ECHIP',
-              name: 'Echipamente IT și Mijloace fixe',
+              name: 'Echipamente IT și mijloace fixe',
               color_theme: 'sky',
               description: 'Stații de lucru, imprimante, rețelistică',
             },
             {
               code: 'CONSUMABILE',
-              name: 'Birotică și Consumabile',
+              name: 'Birotică și consumabile',
               color_theme: 'lavender',
               description: 'Papetărie, dosare și materiale de birou',
             },
             {
               code: 'TEHNIC_PSI',
-              name: 'Întreținere, Tehnic și PSI',
+              name: 'Întreținere, tehnic și PSI',
               color_theme: 'peach',
               description: 'Piese tehnice, materiale întreținere și PSI',
             },
@@ -368,10 +368,10 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
     if (s === 1) {
       if (mustChangeAdminPass) {
         if (!adminFullName.trim() || adminFullName.trim().length < 2) {
-          return 'Introduceți numele complet al Administratorului principal.';
+          return 'Introduceți numele complet al administratorului principal.';
         }
         if (!adminEmail.trim() || !adminEmail.includes('@')) {
-          return 'Introduceți o adresă de email validă pentru Administrator.';
+          return 'Introduceți o adresă de email validă pentru administrator.';
         }
         if (!adminPassPolicy.valid) {
           return 'Parola nouă a administratorului trebuie să aibă minim 12 caractere și să conțină litere mari, litere mici, cifre și caractere speciale.';
@@ -403,10 +403,10 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
           return 'Completați numele complet, username-ul (min. 3 caractere) și emailul valid pentru toți responsabilii.';
         }
         if (r.role === 'gestionar' && warehouseTypes.length > 0 && !r.warehouse_type_code.trim()) {
-          return `Selectați tipul de gestiune din Pasul 3 pentru gestionarul "${r.full_name || 'nou'}".`;
+          return `Selectați tipul de gestiune din pasul 3 pentru gestionarul "${r.full_name || 'nou'}".`;
         }
         if (r.role === 'administrator_cladire' && buildings.length > 0 && !r.building_code.trim()) {
-          return `Selectați pavilionul / clădirea din Pasul 2 pentru administratorul de clădire "${r.full_name || 'nou'}".`;
+          return `Selectați pavilionul / clădirea din pasul 2 pentru administratorul de clădire "${r.full_name || 'nou'}".`;
         }
       }
     }
@@ -512,7 +512,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
           username: adminUsername.trim(),
           full_name: adminFullName.trim(),
           email: adminEmail.trim(),
-          department: adminDept.trim() || 'Administrare Sistem',
+          department: adminDept.trim() || 'Administrare sistem',
           password: adminNewPassword,
         };
       } else if (mustChangeAdminPass || adminNewPassword) {
@@ -559,7 +559,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
     setBuildings([
       {
         code: 'CORP-A',
-        name: 'Pavilion A · Administrativ și Birouri',
+        name: 'Pavilion A · administrativ și birouri',
         address: instAddress || 'Sediu principal',
         floors: 'S+P+2',
         manager_name: '',
@@ -567,7 +567,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       },
       {
         code: 'CORP-B',
-        name: 'Pavilion B · IT și Laboratoare',
+        name: 'Pavilion B · IT și laboratoare',
         address: instAddress || 'Sediu principal',
         floors: 'P+2',
         manager_name: '',
@@ -575,7 +575,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       },
       {
         code: 'ANEXA-T',
-        name: 'Anexa Tehnică și Depozite',
+        name: 'Anexa tehnică și depozite',
         address: instAddress || 'Curte tehnică',
         floors: 'P',
         manager_name: '',
@@ -620,7 +620,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
         email: '',
         department:
           role === 'verificator'
-            ? 'Comisia de Inventariere'
+            ? 'Comisia de inventariere'
             : role === 'gestionar'
               ? 'Serviciul Gestiune'
               : 'Administrare Pavilion',
@@ -673,14 +673,14 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       <div className="min-h-screen bg-slate-50 dark:bg-night-bg flex items-center justify-center p-4">
         <div className="card max-w-2xl w-full p-6 sm:p-8 space-y-5">
           <div className="flex items-start gap-3">
-            <span className="p-3 rounded-2xl bg-emerald-100/90 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300 shrink-0">
+            <span className="p-3 rounded-2xl bg-emerald-100/90 dark:bg-emerald-500/15 text-emerald-700 dark:text-indigo-300 shrink-0">
               <CheckCircle2 className="w-6 h-6" />
             </span>
             <div>
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                 Inițializarea platformei a fost finalizată!
               </h2>
-              <p className="text-xs text-slate-500 dark:text-[#8ea7b2] mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Pentru conturile noi de responsabili s-au generat automat parole puternice (14 caractere) și s-au emis notificările pe email.
               </p>
             </div>
@@ -697,10 +697,10 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                     <span>{acc.full_name}</span>
                     <span className="badge-sky text-[10px]">{roleLabel(acc.role)}</span>
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-[#8ea7b2]">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     <span className="font-mono">{acc.username}</span> · {acc.email}
                   </div>
-                  <div className="text-[11px] text-emerald-700 dark:text-teal-300 flex items-center gap-1">
+                  <div className="text-[11px] text-emerald-700 dark:text-indigo-300 flex items-center gap-1">
                     <Mail className="w-3 h-3" /> {acc.email_note}
                   </div>
                 </div>
@@ -751,12 +751,12 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-night-bg text-slate-800 dark:text-[#e6f0f2] flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-night-bg text-slate-800 dark:text-[#f1f2f6] flex flex-col">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-white/90 dark:bg-night-surface/90 backdrop-blur-md border-b border-slate-200/80 dark:border-night-border px-4 sm:px-8 py-3.5">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-sky-100 dark:bg-[#103042] text-sky-700 dark:text-teal-300 flex items-center justify-center border border-sky-200/70 dark:border-teal-400/20">
+            <div className="w-10 h-10 rounded-2xl bg-sky-100 dark:bg-indigo-500/15 text-sky-700 dark:text-indigo-300 flex items-center justify-center border border-sky-200/70 dark:border-indigo-400/25">
               <Wand2 className="w-5 h-5" />
             </div>
             <div>
@@ -768,7 +768,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                   {isInitialInstall ? 'Inițializare platformă' : 'Configurare structură'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-[#7c96a1]">
+              <p className="text-[11px] text-slate-400 dark:text-slate-400">
                 Pasul {step} din {STEPS.length} · {STEPS[step - 1].title}
               </p>
             </div>
@@ -778,8 +778,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
             <button
               onClick={toggleTheme}
               className="btn-icon-theme"
-              title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
-              aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+              title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
+              aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
             >
               {isDark ? (
                 <Sun className="w-4 h-4 text-amber-300" />
@@ -824,18 +824,18 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                   }}
                   className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition text-xs ${
                     isCurrent
-                      ? 'bg-sky-100/90 dark:bg-[#103042] text-sky-900 dark:text-teal-200 font-semibold ring-1 ring-sky-300 dark:ring-teal-400/40'
+                      ? 'bg-sky-100/90 dark:bg-indigo-500/15 text-sky-900 dark:text-indigo-200 font-semibold ring-1 ring-sky-300 dark:ring-indigo-400/40'
                       : isDone
-                        ? 'bg-emerald-50/80 dark:bg-[#0f332c] text-emerald-800 dark:text-teal-200 hover:bg-emerald-100/80'
-                        : 'text-slate-400 dark:text-[#6e8a95] hover:bg-slate-100/60 dark:hover:bg-night-surface'
+                        ? 'bg-emerald-50/80 dark:bg-emerald-500/15 text-emerald-800 dark:text-indigo-200 hover:bg-emerald-100/80'
+                        : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100/60 dark:hover:bg-night-surface'
                   }`}
                 >
                   <span
                     className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
                       isCurrent
-                        ? 'bg-sky-600 dark:bg-teal-400 text-white dark:text-[#061215]'
+                        ? 'bg-sky-600 dark:bg-indigo-500 text-white dark:text-white'
                         : isDone
-                          ? 'bg-emerald-500 dark:bg-teal-500 text-white dark:text-[#061215]'
+                          ? 'bg-emerald-500 dark:bg-emerald-500 text-white dark:text-white'
                           : 'bg-slate-100 dark:bg-night-surface text-slate-400'
                     }`}
                   >
@@ -849,7 +849,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
         </div>
 
         {error && (
-          <div className="rounded-xl bg-rose-50 dark:bg-[#3a1822] border border-rose-200 dark:border-rose-500/35 px-4 py-3 text-xs text-rose-700 dark:text-rose-200 font-medium">
+          <div className="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/25 px-4 py-3 text-xs text-rose-700 dark:text-rose-200 font-medium">
             {error}
           </div>
         )}
@@ -866,14 +866,14 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
             {step === 1 && (
               <div className="space-y-6">
                 {mustChangeAdminPass && (
-                  <div className="p-5 rounded-2xl bg-amber-50/80 dark:bg-[#241e12] border border-amber-200 dark:border-amber-400/35 space-y-4">
+                  <div className="p-5 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-400/25 space-y-4">
                     <div className="flex items-start gap-3">
-                      <span className="p-2 rounded-xl bg-amber-100 dark:bg-[#3b2a14] text-amber-700 dark:text-amber-300 shrink-0">
+                      <span className="p-2 rounded-xl bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
                         <ShieldAlert className="w-5 h-5" />
                       </span>
                       <div>
                         <h3 className="text-sm font-semibold text-amber-950 dark:text-amber-200">
-                          Schimbare obligatorie parolă Administrator (cont inițial <span className="font-mono">{adminUsername}</span>)
+                          Schimbare obligatorie parolă administrator (cont inițial <span className="font-mono">{adminUsername}</span>)
                         </h3>
                         <p className="text-xs text-amber-800/90 dark:text-amber-200/80 mt-0.5">
                           Pentru a securiza platforma la prima inițializare, parola implicită <span className="font-mono font-semibold">admin</span> trebuie înlocuită cu o parolă puternică (minim 12 caractere cu majuscule, minuscule, cifre și caractere speciale).
@@ -883,7 +883,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-xs font-medium mb-1">Nume Administrator *</label>
+                        <label className="block text-xs font-medium mb-1">Nume administrator *</label>
                         <input
                           type="text"
                           value={adminFullName}
@@ -894,7 +894,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium mb-1">Email Administrator *</label>
+                        <label className="block text-xs font-medium mb-1">Email administrator *</label>
                         <input
                           type="email"
                           value={adminEmail}
@@ -919,7 +919,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                       <PasswordStrengthInput
-                        label="Parolă nouă Administrator"
+                        label="Parolă nouă administrator"
                         required
                         value={adminNewPassword}
                         onChange={setAdminNewPassword}
@@ -952,13 +952,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
 
                 <div className="space-y-5">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-[#103042] text-sky-700 dark:text-teal-300">
+                    <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-indigo-500/15 text-sky-700 dark:text-indigo-300">
                       <Building2 className="w-5 h-5" />
                     </span>
                     <div>
-                      <h2 className="text-lg font-semibold">Date instituție și Adresă sediu</h2>
-                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
-                        Aceste informații apar în antetul platformei, pe etichete și pe Procesele-Verbale de inventariere.
+                      <h2 className="text-lg font-semibold">Date instituție și adresă sediu</h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Aceste informații apar în antetul platformei, pe etichete și pe procesele-verbale de inventariere.
                       </p>
                     </div>
                   </div>
@@ -977,7 +977,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium mb-1">Acronim / Nume scurt</label>
+                      <label className="block text-xs font-medium mb-1">Acronim / nume scurt</label>
                       <input
                         type="text"
                         value={instShort}
@@ -1002,7 +1002,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium mb-1">Localitate / Județ</label>
+                      <label className="block text-xs font-medium mb-1">Localitate / județ</label>
                       <input
                         type="text"
                         value={instCity}
@@ -1048,7 +1048,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
 
                   <div>
                     <label className="block text-xs font-medium mb-1">
-                      Conducător instituție / Comandant / Director (pentru antet Procese-Verbale)
+                      Conducător instituție / comandant / director (pentru antet procese-verbale)
                     </label>
                     <input
                       type="text"
@@ -1069,13 +1069,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-amber-100 dark:bg-[#3b2a14] text-amber-700 dark:text-amber-300">
+                    <span className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">
                       <MapPin className="w-5 h-5" />
                     </span>
                     <div>
-                      <h2 className="text-lg font-semibold">Pavilioane / Corpuri de clădire</h2>
-                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
-                        Definește corpurile, pavilioanele sau punctele de lucru. Administratorii de clădire de la Pasul 4 vor alege din această listă.
+                      <h2 className="text-lg font-semibold">Pavilioane / corpuri de clădire</h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Definește corpurile, pavilioanele sau punctele de lucru. Administratorii de clădire de la pasul 4 vor alege din această listă.
                       </p>
                     </div>
                   </div>
@@ -1106,7 +1106,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                       >
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Cod *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Cod *</label>
                             <input
                               type="text"
                               value={b.code}
@@ -1122,7 +1122,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Denumire pavilion *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Denumire pavilion *</label>
                             <input
                               type="text"
                               value={b.name}
@@ -1138,7 +1138,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Etaje / Zone</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Etaje / zone</label>
                             <input
                               type="text"
                               value={b.floors}
@@ -1152,7 +1152,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Responsabil clădire</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Responsabil clădire</label>
                             <input
                               type="text"
                               value={b.manager_name}
@@ -1169,7 +1169,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setBuildings((prev) => prev.filter((_, i) => i !== idx))}
-                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
+                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20"
                               title="Elimină din listă"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1215,13 +1215,13 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-violet-100 dark:bg-[#272042] text-violet-700 dark:text-violet-300">
+                    <span className="p-2.5 rounded-xl bg-violet-100 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">
                       <Layers className="w-5 h-5" />
                     </span>
                     <div>
                       <h2 className="text-lg font-semibold">Tipuri de gestiuni</h2>
-                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
-                        Clasifică gestiunile instituției cu etichete pastel. Gestionarii adăugați la Pasul 4 vor selecta tipul de gestiune din această listă.
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Clasifică gestiunile instituției cu etichete pastel. Gestionarii adăugați la pasul 4 vor selecta tipul de gestiune din această listă.
                       </p>
                     </div>
                   </div>
@@ -1241,7 +1241,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                       >
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Cod *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Cod *</label>
                             <input
                               type="text"
                               value={wt.code}
@@ -1256,7 +1256,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Denumire tip *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Denumire tip *</label>
                             <input
                               type="text"
                               value={wt.name}
@@ -1272,7 +1272,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Culoare pastel</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Culoare pastel</label>
                             <select
                               value={wt.color_theme}
                               onChange={(e) =>
@@ -1294,7 +1294,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </select>
                           </div>
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Descriere scurtă</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Descriere scurtă</label>
                             <input
                               type="text"
                               value={wt.description}
@@ -1315,7 +1315,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                               onClick={() =>
                                 setWarehouseTypes((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
+                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1341,23 +1341,23 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
               <div className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300">
+                    <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-indigo-300">
                       <Users className="w-5 h-5" />
                     </span>
                     <div>
                       <h2 className="text-lg font-semibold">
-                        Responsabili: Gestionari, Verificatori & Administratori clădire
+                        Responsabili: gestionari, verificatori și administratori clădire
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
-                        Adaugă responsabilii platformei. Gestionarii aleg tipul de gestiune din Pasul 3, iar Administratorii de clădire aleg pavilionul din Pasul 2.
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Adaugă responsabilii platformei. Gestionarii aleg tipul de gestiune din pasul 3, iar administratorii de clădire aleg pavilionul din pasul 2.
                       </p>
                     </div>
                   </div>
                 </div>
 
                 {/* Automatic password + email info banner */}
-                <div className="rounded-xl p-3.5 bg-sky-50/80 dark:bg-[#102633] border border-sky-200/80 dark:border-sky-500/30 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2.5">
-                  <Mail className="w-4 h-4 shrink-0 mt-0.5 text-sky-600 dark:text-teal-300" />
+                <div className="rounded-xl p-3.5 bg-sky-50/80 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-500/30 text-xs text-sky-900 dark:text-sky-200 flex items-start gap-2.5">
+                  <Mail className="w-4 h-4 shrink-0 mt-0.5 text-sky-600 dark:text-indigo-300" />
                   <span>
                     <strong>Generare automată parole:</strong> Nu se introduce parolă manual pentru conturile noi. La finalizare, sistemul generează automat câte o parolă puternică (14 caractere) pentru fiecare responsabil și o transmite pe adresa de email introdusă.
                   </span>
@@ -1378,7 +1378,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                         <Plus className="w-3.5 h-3.5" /> Gestionar nou
                       </div>
                       <div className="text-[10px] opacity-80 truncate">
-                        Alege din tipurile de gestiuni (Pas 3)
+                        Alege din tipurile de gestiuni (pasul 3)
                       </div>
                     </div>
                   </button>
@@ -1414,7 +1414,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                         <Plus className="w-3.5 h-3.5" /> Administrator clădire nou
                       </div>
                       <div className="text-[10px] opacity-80 truncate">
-                        Alege din pavilioanele create (Pas 2)
+                        Alege din pavilioanele create (pasul 2)
                       </div>
                     </div>
                   </button>
@@ -1446,7 +1446,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             <span className={roleBadgeClass}>{roleLabel(r.role)}</span>
                             <div className="flex items-center gap-2">
                               {!r.id && (
-                                <span className="text-[11px] text-slate-400 dark:text-[#7c96a1] flex items-center gap-1">
+                                <span className="text-[11px] text-slate-400 dark:text-slate-400 flex items-center gap-1">
                                   <Mail className="w-3 h-3" /> Parolă auto-generată pe email
                                 </span>
                               )}
@@ -1458,7 +1458,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   onClick={() =>
                                     setResponsibles((prev) => prev.filter((_, i) => i !== idx))
                                   }
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20"
                                   title="Elimină responsabil"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1469,7 +1469,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
 
                           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                             <div className="sm:col-span-3">
-                              <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                                 Nume complet *
                               </label>
                               <input
@@ -1490,7 +1490,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </div>
 
                             <div className="sm:col-span-2">
-                              <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                                 Username *
                               </label>
                               <input
@@ -1514,7 +1514,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </div>
 
                             <div className="sm:col-span-3">
-                              <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                                 Email (pentru trimitere parolă) *
                               </label>
                               <input
@@ -1541,8 +1541,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             <div className="sm:col-span-4">
                               {r.role === 'gestionar' ? (
                                 <>
-                                  <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
-                                    Tip gestiune (din Pasul 3) *
+                                  <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                    Tip gestiune (din pasul 3) *
                                   </label>
                                   <select
                                     value={r.warehouse_type_code}
@@ -1573,8 +1573,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                 </>
                               ) : r.role === 'administrator_cladire' ? (
                                 <>
-                                  <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
-                                    Pavilion / Clădire (din Pasul 2) *
+                                  <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                    Pavilion / clădire (din pasul 2) *
                                   </label>
                                   <select
                                     value={r.building_code}
@@ -1601,8 +1601,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                 </>
                               ) : (
                                 <>
-                                  <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
-                                    Comisie / Compartiment
+                                  <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                    Comisie / compartiment
                                   </label>
                                   <input
                                     type="text"
@@ -1614,7 +1614,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                         )
                                       )
                                     }
-                                    placeholder="Comisia de Inventariere"
+                                    placeholder="Comisia de inventariere"
                                     className="input-field text-xs"
                                   />
                                 </>
@@ -1636,12 +1636,12 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-[#103042] text-sky-700 dark:text-teal-300">
+                    <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-indigo-500/15 text-sky-700 dark:text-indigo-300">
                       <WarehouseIcon className="w-5 h-5" />
                     </span>
                     <div>
-                      <h2 className="text-lg font-semibold">Gestiuni inițiale, Pavilioane și Responsabili</h2>
-                      <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                      <h2 className="text-lg font-semibold">Gestiuni inițiale, pavilioane și responsabili</h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Asociază fiecare gestiune cu un pavilion, un tip de gestiune, responsabilul (gestionarul) și verificatorii arondați.
                       </p>
                     </div>
@@ -1664,7 +1664,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                       >
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Cod *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Cod *</label>
                             <input
                               type="text"
                               value={w.code}
@@ -1679,7 +1679,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Denumire gestiune *</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Denumire gestiune *</label>
                             <input
                               type="text"
                               value={w.name}
@@ -1695,7 +1695,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Pavilion</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Pavilion</label>
                             <select
                               value={w.building_code}
                               onChange={(e) =>
@@ -1716,7 +1716,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </select>
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-[#8ea7b2] mb-1">Tip gestiune</label>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Tip gestiune</label>
                             <select
                               value={w.warehouse_type_code}
                               onChange={(e) =>
@@ -1740,7 +1740,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setWarehouses((prev) => prev.filter((_, i) => i !== idx))}
-                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
+                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1749,8 +1749,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
-                              Cameră / Etaj / Rampă
+                            <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                              Cameră / etaj / rampă
                             </label>
                             <input
                               type="text"
@@ -1767,8 +1767,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
-                              Responsabil / Gestionar
+                            <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                              Responsabil / gestionar
                             </label>
                             <input
                               type="text"
@@ -1791,7 +1791,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                             </datalist>
                           </div>
                           <div>
-                            <label className="block text-[11px] text-slate-500 dark:text-[#8ea7b2] mb-1">
+                            <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                               Descriere scurtă
                             </label>
                             <input
@@ -1812,7 +1812,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
 
                         {availableVerifiers.length > 0 && (
                           <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                            <span className="text-slate-500 dark:text-[#8ea7b2] font-medium">
+                            <span className="text-slate-500 dark:text-slate-400 font-medium">
                               Verificatori arondați:
                             </span>
                             {availableVerifiers.map((v) => {
@@ -1824,8 +1824,8 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                                   onClick={() => toggleWarehouseVerifier(idx, v.username)}
                                   className={`px-2.5 py-1 rounded-full border transition text-[11px] ${
                                     checked
-                                      ? 'bg-emerald-100 dark:bg-[#0f332c] border-emerald-300 dark:border-teal-400/40 text-emerald-800 dark:text-teal-200 font-medium'
-                                      : 'bg-white dark:bg-night-card border-slate-200 dark:border-night-border text-slate-500 dark:text-[#8ea7b2]'
+                                      ? 'bg-emerald-100 dark:bg-emerald-500/15 border-emerald-300 dark:border-indigo-400/40 text-emerald-800 dark:text-indigo-200 font-medium'
+                                      : 'bg-white dark:bg-night-card border-slate-200 dark:border-night-border text-slate-500 dark:text-slate-400'
                                   }`}
                                 >
                                   {checked ? '✓ ' : '+ '}
@@ -1848,12 +1848,12 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
             {step === 6 && (
               <div className="space-y-6">
                 <div className="flex items-start gap-3">
-                  <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300">
+                  <span className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-indigo-300">
                     <ScanBarcode className="w-5 h-5" />
                   </span>
                   <div>
-                    <h2 className="text-lg font-semibold">Politici coduri de bare și Sumar final</h2>
-                    <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                    <h2 className="text-lg font-semibold">Politici coduri de bare și sumar final</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       Stabilește formatul incremental al codurilor de bare, politicile de operare și verifică rezumatul configurării înainte de salvare.
                     </p>
                   </div>
@@ -1905,10 +1905,10 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/80 dark:border-night-border flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-500 dark:text-[#8ea7b2]">
+                  <span className="text-slate-500 dark:text-slate-400">
                     Previzualizare următor cod incremental generat:
                   </span>
-                  <span className="font-mono font-semibold text-sky-700 dark:text-teal-300 bg-white dark:bg-night-card px-3 py-1 rounded-lg border border-slate-200 dark:border-night-border">
+                  <span className="font-mono font-semibold text-sky-700 dark:text-indigo-300 bg-white dark:bg-night-card px-3 py-1 rounded-lg border border-slate-200 dark:border-night-border">
                     {previewBarcode}
                   </span>
                 </div>
@@ -1937,7 +1937,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                 {/* Final Configuration Summary */}
                 <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-night-surface border border-slate-200/80 dark:border-night-border space-y-3">
                   <div className="flex items-center gap-2 text-xs font-semibold">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-teal-300" />
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-indigo-300" />
                     Rezumat configurare platformă
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
@@ -1962,7 +1962,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                       <div className="text-[11px] text-slate-400">Coduri bare</div>
                     </div>
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
                     <strong className="text-slate-800 dark:text-white">{instName}</strong>
                     {instAddress ? ` · ${instAddress}` : ''}
                     {instCity ? `, ${instCity}` : ''}

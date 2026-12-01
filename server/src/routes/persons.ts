@@ -772,7 +772,7 @@ router.post(
            WHERE id = ?`
         ).run(
           req.user!.id,
-          `Transferat către ${targetPerson.full_name}${d.notes ? ` — ${d.notes}` : ''}`,
+          `Transferat către ${targetPerson.full_name}${d.notes ? ` · ${d.notes}` : ''}`,
           assignmentId
         );
       } else {
@@ -793,7 +793,7 @@ router.post(
         assignment.inventory_number,
         assignment.condition_status,
         docNo,
-        `Transferat de la ${assignment.source_person_name}${d.notes ? ` — ${d.notes}` : ''}`,
+        `Transferat de la ${assignment.source_person_name}${d.notes ? ` · ${d.notes}` : ''}`,
         req.user!.id
       );
     })();
@@ -875,7 +875,7 @@ router.post(
           a.product_barcode,
           a.product_name,
           a.product_unit,
-          `${a.warehouse_code} — ${a.warehouse_name}`,
+          `${a.warehouse_code} · ${a.warehouse_name}`,
           a.inventory_number || '',
           a.quantity
         );
@@ -979,7 +979,7 @@ router.post(
         message = `Bifat parțial: ${target.product_name} (${nextQty}/${target.expected_qty} ${target.unit}). Scanați restul.`;
       } else {
         outcome = 'over';
-        message = `ATENȚIE: ${target.product_name} era deja verificat (${target.expected_qty}/${target.expected_qty}) — înregistrat plus (+${nextQty - Number(target.expected_qty)}).`;
+        message = `ATENȚIE: ${target.product_name} era deja verificat (${target.expected_qty}/${target.expected_qty}) · înregistrat plus (+${nextQty - Number(target.expected_qty)}).`;
       }
 
       res.json({

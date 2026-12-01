@@ -1,4 +1,4 @@
-# Tutorial Complet de Instalare On-Premises — StocGest (`v1.4.0`)
+# Tutorial Complet de Instalare On-Premises · StocGest (`v1.4.0`)
 
 Acest ghid descrie pas cu pas instalarea, configurarea, securizarea și operarea platformei **StocGest** pe un server intern sau un calculator din rețeaua locală (LAN / intranet) a instituției, fără dependențe de cloud sau servicii externe.
 
@@ -53,7 +53,7 @@ Dacă nu aveți `git` instalat pe un calculator Windows, puteți descărca codul
 
 Aceasta este cea mai simplă și curată metodă pentru producție, deoarece include automat compilarea modulului nativ SQLite (`better-sqlite3`), izolarea mediului și repornirea automată a serverului.
 
-### Pasul 3.1 — Instalare Docker (dacă nu este instalat pe Ubuntu/Debian)
+### Pasul 3.1 · Instalare Docker (dacă nu este instalat pe Ubuntu/Debian)
 
 ```bash
 sudo apt-get update
@@ -64,7 +64,7 @@ sudo usermod -aG docker "$USER"
 
 > Reconectați-vă la terminal (sau rulați `newgrp docker`) pentru ca permisiunile de grup Docker să intre în vigoare. Pe Windows, instalați **Docker Desktop**.
 
-### Pasul 3.2 — Crearea fișierului de configurare `.env`
+### Pasul 3.2 · Crearea fișierului de configurare `.env`
 
 ```bash
 cp .env.example .env
@@ -73,15 +73,15 @@ nano .env
 
 Pentru un sistem de producție fără produse demonstrative, setați `SEED_DEMO_DATA=false` și (opțional) schimbați `PORT` sau `JWT_SECRET`.
 
-> **Inițializare securizată (`admin` / `admin`) & Installer Walkthrough (6 pași):** Atunci când porniți platforma curat cu `SEED_DEMO_DATA=false` (sau după o resetare completă din panoul Administrator), platforma creează contul implicit **`admin` / `admin`**. La prima autentificare se deschide automat **Installer-ul ghidat în 6 pași**, unde sunteți obligat să schimbați parola `admin` cu o parolă puternică (minim **12 caractere** cu majuscule, minuscule, cifre și caractere speciale, având inclus și **generator automat de parole**), apoi configurați datele instituției, pavilioanele, tipurile de gestiuni, responsabilii (**Gestionar**, **Verificator**, **Administrator clădire** — cu parolă generată automat și expediată pe email / salvată în `./data/outbox-emails/` dacă SMTP nu este configurat), gestiunile și politicile de coduri de bare. Din **Administrare → Date test & Reset** puteți importa oricând un set complet de date de test specifice unei unități militare (**U.M. 01482**) sau puteți reseta complet platforma.
+> **Inițializare securizată (`admin` / `admin`) & Installer Walkthrough (6 pași):** Atunci când porniți platforma curat cu `SEED_DEMO_DATA=false` (sau după o resetare completă din panoul Administrator), platforma creează contul implicit **`admin` / `admin`**. La prima autentificare se deschide automat **Installer-ul ghidat în 6 pași**, unde sunteți obligat să schimbați parola `admin` cu o parolă puternică (minim **12 caractere** cu majuscule, minuscule, cifre și caractere speciale, având inclus și **generator automat de parole**), apoi configurați datele instituției, pavilioanele, tipurile de gestiuni, responsabilii (**Gestionar**, **Verificator**, **Administrator clădire** · cu parolă generată automat și expediată pe email / salvată în `./data/outbox-emails/` dacă SMTP nu este configurat), gestiunile și politicile de coduri de bare. Din **Administrare → Date test & Reset** puteți importa oricând un set complet de date de test specifice unei unități militare (**U.M. 01482**) sau puteți reseta complet platforma.
 
-### Pasul 3.3 — Construirea și pornirea containerului
+### Pasul 3.3 · Construirea și pornirea containerului
 
 ```bash
 docker compose up -d --build
 ```
 
-### Pasul 3.4 — Verificarea funcționării
+### Pasul 3.4 · Verificarea funcționării
 
 ```bash
 docker compose ps
@@ -114,7 +114,7 @@ docker compose restart
 
 Recomandată dacă administrați servere Linux fără Docker.
 
-### Pasul 4.1 — Instalare Node.js 22 LTS și unelte de compilare pentru SQLite
+### Pasul 4.1 · Instalare Node.js 22 LTS și unelte de compilare pentru SQLite
 
 ```bash
 sudo apt-get update
@@ -129,7 +129,7 @@ node -v
 npm -v
 ```
 
-### Pasul 4.2 — Clonare în `/opt/stocgest` și compilare
+### Pasul 4.2 · Clonare în `/opt/stocgest` și compilare
 
 ```bash
 sudo mkdir -p /opt/stocgest
@@ -147,7 +147,7 @@ npm run install:all
 npm run build
 ```
 
-### Pasul 4.3 — Testare rapidă manuală
+### Pasul 4.3 · Testare rapidă manuală
 
 ```bash
 npm start
@@ -155,7 +155,7 @@ npm start
 
 Verificați în browser `http://<IP-SERVER>:3000`, apoi opriți cu `Ctrl + C` și configurați pornirea automată ca serviciu `systemd`.
 
-### Pasul 4.4 — Configurare serviciu `systemd` (pornire automată la boot)
+### Pasul 4.4 · Configurare serviciu `systemd` (pornire automată la boot)
 
 Creați un utilizator dedicat de sistem și atribuiți permisiunile:
 
@@ -207,12 +207,12 @@ sudo ufw allow 3000/tcp
 
 ## 5. Metoda 3: Instalare pe Windows / Windows Server
 
-### Pasul 5.1 — Instalare Node.js LTS
+### Pasul 5.1 · Instalare Node.js LTS
 
 1. Descărcați și instalați **Node.js 22 LTS** (sau v20 LTS) de pe `https://nodejs.org/`.
 2. Lăsați bifate opțiunile implicite (*Add to PATH*).
 
-### Pasul 5.2 — Descărcare și pornire rapidă
+### Pasul 5.2 · Descărcare și pornire rapidă
 
 1. Clonați sau dezarhivați proiectul în `C:\StocGest`.
 2. (Opțional) Copiați `.env.example` în `.env` și editați setările cu Notepad.
@@ -224,7 +224,7 @@ Scriptul `start.bat`:
 - compilează aplicația web și serverul,
 - pornește serverul local pe `http://localhost:3000`.
 
-### Pasul 5.3 — Permiterea accesului din rețeaua locală (Windows Firewall)
+### Pasul 5.3 · Permiterea accesului din rețeaua locală (Windows Firewall)
 
 Deschideți **PowerShell ca Administrator** și rulați:
 
@@ -235,7 +235,7 @@ New-NetFirewallRule -DisplayName "StocGest On-Premises (TCP 3000)" `
 
 Aflați adresa IP locală a calculatorului server cu `ipconfig` (ex. `192.168.1.50`). Celelalte calculatoare din instituție vor accesa aplicația la `http://192.168.1.50:3000`.
 
-### Pasul 5.4 — Rulare permanentă în fundal (Windows Server)
+### Pasul 5.4 · Rulare permanentă în fundal (Windows Server)
 
 Pentru a porni automat la pornirea serverului Windows fără fereastră de consolă deschisă, puteți folosi **NSSM** (Non-Sucking Service Manager):
 
@@ -327,7 +327,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 8. Configurarea cititoarelor de coduri de bare (USB HID & Serial COM)
 
-### A. Cititor USB / Wireless (Mod Tastatură HID — cel mai frecvent)
+### A. Cititor USB / Wireless (Mod Tastatură HID · cel mai frecvent)
 
 Funcționează **plug-and-play** cu orice cititor (Honeywell, Zebra, Datalogic, Symbol, cititoare generice USB / Bluetooth):
 1. Conectați cititorul la portul USB al calculatorului (Windows/Linux îl recunoaște ca tastatură HID fără drivere suplimentare).
@@ -370,7 +370,7 @@ Din pagina **Generator coduri** sau din fișa oricărui produs apăsați **Tipă
 
 1. Autentificați-vă ca **Administrator**.
 2. Mergeți la **Administrare → Backup bază de date**.
-3. Apăsați **Descarcă backup SQLite (`.db`)** — serverul generează o copie consistentă (sigură chiar și în timpul utilizării active).
+3. Apăsați **Descarcă backup SQLite (`.db`)** · serverul generează o copie consistentă (sigură chiar și în timpul utilizării active).
 
 ### Backup automat zilnic pe Linux (`cron`)
 

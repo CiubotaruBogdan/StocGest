@@ -66,7 +66,7 @@ export const PasswordStrengthInput: React.FC<PasswordStrengthInputProps> = ({
           <button
             type="button"
             onClick={handleGenerate}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-teal-300 hover:underline"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 dark:text-indigo-300 hover:underline"
           >
             <RefreshCw className="w-3 h-3" /> Generează parolă
           </button>
@@ -129,7 +129,7 @@ export const PasswordStrengthInput: React.FC<PasswordStrengthInputProps> = ({
             className={`h-1 rounded-full transition-colors ${
               check.score >= lvl
                 ? check.valid
-                  ? 'bg-emerald-500 dark:bg-teal-400'
+                  ? 'bg-emerald-500 dark:bg-indigo-500'
                   : check.score >= 3
                     ? 'bg-amber-400'
                     : 'bg-rose-400'
@@ -146,10 +146,10 @@ export const PasswordStrengthInput: React.FC<PasswordStrengthInputProps> = ({
             key={r.label}
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border transition ${
               r.ok
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0f332c] dark:text-teal-200 dark:border-teal-500/30'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-indigo-200 dark:border-teal-500/30'
                 : error
-                  ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-[#3a1822] dark:text-rose-200 dark:border-rose-500/30'
-                  : 'bg-slate-100/80 text-slate-500 border-slate-200/80 dark:bg-night-surface dark:text-[#7c96a1] dark:border-night-border'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-200 dark:border-rose-500/30'
+                  : 'bg-slate-100/80 text-slate-500 border-slate-200/80 dark:bg-night-surface dark:text-slate-400 dark:border-night-border'
             }`}
           >
             {r.ok && <Check className="w-2.5 h-2.5" />}

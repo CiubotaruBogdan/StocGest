@@ -41,6 +41,7 @@ import {
 } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useSoundFeedback } from '../hooks/useSoundFeedback';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export type AuditScanHandler = (code: string, source: 'hid' | 'serial' | 'manual') => Promise<void> | void;
 
@@ -164,6 +165,13 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
 
   const anyModalOpen =
     personModal.open || assignModalOpen || Boolean(returnTarget) || Boolean(transferTarget);
+
+  useEscapeKey(() => {
+    if (transferTarget) setTransferTarget(null);
+    else if (returnTarget) setReturnTarget(null);
+    else if (assignModalOpen) setAssignModalOpen(false);
+    else if (personModal.open) setPersonModal({ open: false, editing: null });
+  }, anyModalOpen);
 
   useEffect(() => {
     onModalStateChange(anyModalOpen);
@@ -775,7 +783,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                         <span className="inline-flex items-center gap-1">
                           <Building2 className="w-3.5 h-3.5 text-slate-400" />
                           {selectedPerson.department}
-                          {selectedPerson.job_title ? ` — ${selectedPerson.job_title}` : ''}
+                          {selectedPerson.job_title ? ` · ${selectedPerson.job_title}` : ''}
                         </span>
                       )}
                       {selectedPerson.room_location && (
@@ -969,7 +977,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                                     {a.inventory_number}
                                   </span>
                                 ) : (
-                                  <span className="text-slate-400">—</span>
+                                  <span className="text-slate-400">/</span>
                                 )}
                               </td>
                               <td className="py-3 px-3">
@@ -993,7 +1001,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                               <td className="py-3 px-3">
                                 <span className="badge-mint text-[11px]">{a.condition_status}</span>
                                 <div className="text-[11px] text-slate-400 mt-0.5">
-                                  {a.document_no || '—'} · {a.assigned_at.slice(0, 10)}
+                                  {a.document_no || '/'} · {a.assigned_at.slice(0, 10)}
                                 </div>
                               </td>
                               {canManageStock && (
@@ -1064,7 +1072,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                               </span>
                               <div>
                                 <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                                  Mod inventariere LIVE — Cititorul bifează direct checklist-ul
+                                  Mod inventariere LIVE · Cititorul bifează direct checklist-ul
                                 </div>
                                 <div className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
                                   Scanați codul de bare al produsului sau nr. de inventar (USB HID / COM).
@@ -1566,7 +1574,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                               </div>
                               <div className="text-[11px] text-slate-400 mt-0.5">
                                 Predat: {r.assigned_at.slice(0, 10)} · Închis:{' '}
-                                {r.returned_at?.slice(0, 10) || '—'}
+                                {r.returned_at?.slice(0, 10) || '/'}
                                 {r.return_warehouse_code
                                   ? ` → Gestiunea ${r.return_warehouse_code}`
                                   : ''}
@@ -1764,7 +1772,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.code} — {w.name}
+                      {w.code} · {w.name}
                     </option>
                   ))}
                 </select>
@@ -1787,10 +1795,10 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                   }
                   className="input-field text-xs"
                 >
-                  <option value={0}>— Alege produsul —</option>
+                  <option value={0}>Alege produsul...</option>
                   {warehouseProducts.map(({ product, available }) => (
                     <option key={product.id} value={product.id}>
-                      [{product.barcode}] {product.name} — Disponibil: {available} {product.unit}
+                      [{product.barcode}] {product.name} · Disponibil: {available} {product.unit}
                     </option>
                   ))}
                 </select>
@@ -1841,7 +1849,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Nr. Proces-Verbal (opțional)</label>
+                  <label className="block text-xs font-medium mb-1">Nr. Proces-verbal (opțional)</label>
                   <input
                     type="text"
                     value={assignForm.document_no}
@@ -1953,7 +1961,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.code} — {w.name}
+                      {w.code} · {w.name}
                     </option>
                   ))}
                 </select>
@@ -2095,7 +2103,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
       )}
 
       {/* ================================================================= */}
-      {/* PRINTABLE AREA: Fișă de inventar personală / Proces-Verbal        */}
+      {/* PRINTABLE AREA: Fișă de inventar personală / Proces-verbal        */}
       {/* ================================================================= */}
       {selectedPerson && detail && (
         <div id="print-person-area" className="hidden print:block text-black bg-white">
@@ -2114,17 +2122,17 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
 
           <h1 className="text-center font-bold text-base uppercase mb-3">
             {printMode === 'audit' && displayAudit
-              ? `Proces-Verbal de Inventariere pe Persoană (#${displayAudit.id})`
+              ? `Proces-verbal de Inventariere pe Persoană (#${displayAudit.id})`
               : 'Fișă de Inventar pe Persoană'}
           </h1>
 
           <div className="text-xs mb-4 space-y-0.5">
             <div>
               <strong>Titular:</strong> {selectedPerson.full_name}
-              {selectedPerson.job_title ? ` — ${selectedPerson.job_title}` : ''}
+              {selectedPerson.job_title ? ` · ${selectedPerson.job_title}` : ''}
             </div>
             <div>
-              <strong>Departament:</strong> {selectedPerson.department || '—'}
+              <strong>Departament:</strong> {selectedPerson.department || '/'}
               {selectedPerson.room_location ? ` · Birou: ${selectedPerson.room_location}` : ''}
             </div>
           </div>
@@ -2208,7 +2216,7 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                       {(Number(a.quantity) * Number(a.unit_price || 0)).toFixed(2)}
                     </td>
                     <td className="border border-black p-1.5">
-                      {a.document_no || '—'} ({a.assigned_at.slice(0, 10)})
+                      {a.document_no || '/'} ({a.assigned_at.slice(0, 10)})
                     </td>
                   </tr>
                 ))}

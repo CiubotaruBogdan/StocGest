@@ -23,6 +23,7 @@ import { apiFetch, downloadFile } from '../api/client';
 import { User, UserRole } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { PasswordStrengthInput } from '../components/PasswordStrengthInput';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface SystemInfo {
   mode: string;
@@ -96,6 +97,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
 
   // Create user modal
   const [showCreateUser, setShowCreateUser] = useState(false);
+  useEscapeKey(() => setShowCreateUser(false), showCreateUser);
   const [uName, setUName] = useState('');
   const [uUsername, setUUsername] = useState('');
   const [uEmail, setUEmail] = useState('');
@@ -320,22 +322,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
   return (
     <div className="space-y-6">
       {onOpenInstaller && (
-        <div className="card p-4 bg-gradient-to-r from-sky-50/90 via-violet-50/70 to-emerald-50/70 dark:from-[#0f2933] dark:via-[#172536] dark:to-[#0f2f29] border-sky-200/80 dark:border-teal-500/25 flex flex-wrap items-center justify-between gap-3">
+        <div className="card p-4 bg-gradient-to-r from-sky-50/90 via-violet-50/70 to-emerald-50/70 dark:from-indigo-500/10 dark:via-violet-500/10 dark:to-sky-500/10 border-sky-200/80 dark:border-indigo-400/20 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="p-2.5 rounded-xl bg-white/80 dark:bg-night-card text-sky-600 dark:text-teal-300 shadow-xs shrink-0">
+            <span className="p-2.5 rounded-xl bg-white/80 dark:bg-night-card text-sky-600 dark:text-indigo-300 shadow-xs shrink-0">
               <Wand2 className="w-5 h-5" />
             </span>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                Asistent instalare și configurare platformă (Installer Walkthrough)
+                Asistent instalare și configurare platformă
               </div>
-              <p className="text-xs text-slate-600 dark:text-[#9cb6c0]">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 Configurează ghidat în 6 pași adresa instituției, pavilioanele, tipurile de gestiuni, responsabilii, gestiunile și politicile platformei.
               </p>
             </div>
           </div>
           <button onClick={onOpenInstaller} className="btn-primary text-xs shrink-0">
-            <Wand2 className="w-3.5 h-3.5" /> Deschide Installer
+            <Wand2 className="w-3.5 h-3.5" /> Deschide asistentul
           </button>
         </div>
       )}
@@ -343,7 +345,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Administrare sistem</h2>
-          <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Aprobă conturi, setează datele unității, importă setul de test militar, resetează platforma sau descarcă backup SQLite.
           </p>
         </div>
@@ -354,12 +356,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
               tab === 'users'
                 ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-[#8ea7b2]'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             <Users className="w-3.5 h-3.5" /> Utilizatori
             {pendingUsers.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-[#3b2a14] dark:text-amber-200 text-[10px]">
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200 text-[10px]">
                 {pendingUsers.length}
               </span>
             )}
@@ -369,7 +371,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
               tab === 'settings'
                 ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-[#8ea7b2]'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             <Settings className="w-3.5 h-3.5" /> Setări instituție
@@ -379,26 +381,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
               tab === 'data'
                 ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-[#8ea7b2]'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <PackagePlus className="w-3.5 h-3.5" /> Date test & Reset
+            <PackagePlus className="w-3.5 h-3.5" /> Date test și resetare
           </button>
           <button
             onClick={() => setTab('system')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
               tab === 'system'
                 ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-[#8ea7b2]'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <Database className="w-3.5 h-3.5" /> On-Premises & Backup
+            <Database className="w-3.5 h-3.5" /> On-premises și backup
           </button>
         </div>
       </div>
 
       {notice && (
-        <div className="rounded-xl bg-emerald-50 dark:bg-[#0f332c] border border-emerald-200 dark:border-teal-400/35 px-4 py-2.5 text-xs text-emerald-800 dark:text-teal-200 flex items-center gap-2">
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-teal-400/35 px-4 py-2.5 text-xs text-emerald-800 dark:text-indigo-200 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{notice}</span>
         </div>
@@ -411,12 +413,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
           <div className="card p-5 space-y-4 border-amber-200/80 dark:border-amber-400/25">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="p-2 rounded-xl bg-amber-100/90 dark:bg-[#3b2a14] text-amber-700 dark:text-amber-300">
+                <span className="p-2 rounded-xl bg-amber-100/90 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">
                   <Clock className="w-4 h-4" />
                 </span>
                 <div>
                   <h3 className="text-sm font-semibold">Cereri în așteptarea aprobării</h3>
-                  <p className="text-xs text-slate-400 dark:text-[#8ea7b2]">
+                  <p className="text-xs text-slate-400 dark:text-slate-400">
                     Conturile noi create prin înregistrare necesită aprobarea unui Administrator.
                   </p>
                 </div>
@@ -425,7 +427,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             </div>
 
             {pendingUsers.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-[#7c96a1] py-3">
+              <p className="text-xs text-slate-400 dark:text-slate-400 py-3">
                 Nu există cereri de conturi în așteptare în acest moment.
               </p>
             ) : (
@@ -433,11 +435,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                 {pendingUsers.map((u) => (
                   <div
                     key={u.id}
-                    className="p-3.5 rounded-xl bg-amber-50/50 dark:bg-[#241e12] border border-amber-200/70 dark:border-amber-400/25 flex flex-wrap items-center justify-between gap-3"
+                    className="p-3.5 rounded-xl bg-amber-50/50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-400/25 flex flex-wrap items-center justify-between gap-3"
                   >
                     <div>
                       <div className="text-sm font-medium">{u.full_name}</div>
-                      <div className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
                         <span className="font-mono">{u.username}</span> · {u.email}
                         {u.department ? ` · ${u.department}` : ''}
                       </div>
@@ -494,7 +496,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 dark:bg-night-surface text-slate-500 dark:text-[#8ea7b2] border-b border-slate-200/70 dark:border-night-border">
+                <thead className="bg-slate-50/80 dark:bg-night-surface text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-night-border">
                   <tr>
                     <th className="py-3 px-4 font-medium">Nume & alocare</th>
                     <th className="py-3 px-4 font-medium">Utilizator / Email</th>
@@ -514,7 +516,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                             {u.full_name}
                             {isSelf && <span className="badge-sky text-[10px]">Tu</span>}
                           </div>
-                          <div className="text-[11px] text-slate-400 dark:text-[#7c96a1] flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <div className="text-[11px] text-slate-400 dark:text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
                             <span>{u.department || 'Fără departament'}</span>
                             {u.building_name && (
                               <span className="badge-peach text-[10px]">
@@ -530,7 +532,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                         </td>
                         <td className="py-3 px-4">
                           <div className="font-mono">{u.username}</div>
-                          <div className="text-[11px] text-slate-400 dark:text-[#7c96a1]">{u.email}</div>
+                          <div className="text-[11px] text-slate-400 dark:text-slate-400">{u.email}</div>
                         </td>
                         <td className="py-3 px-4">
                           <select
@@ -571,7 +573,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                             {!isSelf && (
                               <button
                                 onClick={() => handleDeleteUser(u)}
-                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-[#3a1822]"
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/20"
                                 title="Șterge utilizator"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -718,7 +720,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
       {tab === 'data' && (
         <div className="space-y-5">
           {dataError && (
-            <div className="rounded-xl bg-rose-50 dark:bg-[#3a1822] border border-rose-200 dark:border-rose-500/35 px-4 py-3 text-xs text-rose-700 dark:text-rose-200">
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/25 px-4 py-3 text-xs text-rose-700 dark:text-rose-200">
               {dataError}
             </div>
           )}
@@ -727,48 +729,48 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             {/* Import Military Unit Test Data */}
             <div className="card p-6 space-y-4 border-emerald-200/80 dark:border-teal-500/30">
               <div className="flex items-start gap-3">
-                <span className="p-2.5 rounded-xl bg-emerald-100/90 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300 shrink-0">
+                <span className="p-2.5 rounded-xl bg-emerald-100/90 dark:bg-emerald-500/15 text-emerald-700 dark:text-indigo-300 shrink-0">
                   <PackagePlus className="w-5 h-5" />
                 </span>
                 <div>
                   <h3 className="text-sm font-semibold">
-                    Import date de test · Unitate Militară (U.M. 01482)
+                    Import date de test · unitate militară (U.M. 01482)
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-[#8ea7b2] mt-0.5">
-                    Încarcă automat o structură completă specifică unei unități militare pentru testare rapidă (păstrează contul tău de Administrator).
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Încarcă automat o structură completă specifică unei unități militare pentru testare rapidă (păstrează contul tău de administrator).
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border">
-                  <div className="font-semibold text-slate-800 dark:text-white">4 Pavilioane militare</div>
-                  <div className="text-[11px] text-slate-500 dark:text-[#8ea7b2]">
+                  <div className="font-semibold text-slate-800 dark:text-white">4 pavilioane militare</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     Comandament, Cazarmă, Magazie Intendență, Pavilion CIS & Tehnic
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border">
-                  <div className="font-semibold text-slate-800 dark:text-white">5 Tipuri & 5 Gestiuni</div>
-                  <div className="text-[11px] text-slate-500 dark:text-[#8ea7b2]">
+                  <div className="font-semibold text-slate-800 dark:text-white">5 tipuri și 5 gestiuni</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     Intendență, CIS & IT, Cazarmare, Atelier Tehnic/PSI, Birotică SM
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border">
-                  <div className="font-semibold text-slate-800 dark:text-white">12 Repere cu coduri bare</div>
-                  <div className="text-[11px] text-slate-500 dark:text-[#8ea7b2]">
+                  <div className="font-semibold text-slate-800 dark:text-white">12 repere cu coduri de bare</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     Stații radio criptate, Toughbook, căști IIIA, veste MOLLE, generatoare, corturi
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border">
-                  <div className="font-semibold text-slate-800 dark:text-white">5 Cadre & 2 Verificatori</div>
-                  <div className="text-[11px] text-slate-500 dark:text-[#8ea7b2]">
-                    Fișe inventar individual active, arondări Comisie Inventariere, NIR-uri
+                  <div className="font-semibold text-slate-800 dark:text-white">5 cadre și 2 verificatori</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Fișe inventar individual active, arondări Comisia de inventariere, NIR-uri
                   </div>
                 </div>
               </div>
 
               {importResult && (
-                <div className="rounded-xl p-3.5 bg-emerald-50/90 dark:bg-[#0f332c] border border-emerald-200 dark:border-teal-400/35 text-xs text-emerald-800 dark:text-teal-200 space-y-1">
+                <div className="rounded-xl p-3.5 bg-emerald-50/90 dark:bg-emerald-500/15 border border-emerald-200 dark:border-teal-400/35 text-xs text-emerald-800 dark:text-indigo-200 space-y-1">
                   <div className="font-semibold flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" /> Datele U.M. 01482 au fost încărcate:
                   </div>
@@ -787,10 +789,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                   onClick={() => setImportConfirmOpen(true)}
                   className="btn-primary w-full"
                 >
-                  <PackagePlus className="w-4 h-4" /> Importă date de test (Unitate Militară)
+                  <PackagePlus className="w-4 h-4" /> Importă date de test (unitate militară)
                 </button>
               ) : (
-                <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-[#2a2213] border border-amber-200 dark:border-amber-400/30 space-y-2.5 text-xs">
+                <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-400/30 space-y-2.5 text-xs">
                   <p className="text-amber-900 dark:text-amber-200">
                     Datele operaționale curente (produse, gestiuni, pavilioane, inventare) vor fi înlocuite cu setul de test <strong>U.M. 01482</strong>. Contul tău de Administrator rămâne activ. Continui?
                   </p>
@@ -817,22 +819,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             </div>
 
             {/* Complete Platform Reset */}
-            <div className="card p-6 space-y-4 border-rose-200/80 dark:border-rose-500/35">
+            <div className="card p-6 space-y-4 border-rose-200/80 dark:border-rose-400/25">
               <div className="flex items-start gap-3">
-                <span className="p-2.5 rounded-xl bg-rose-100/90 dark:bg-[#3a1822] text-rose-700 dark:text-rose-300 shrink-0">
+                <span className="p-2.5 rounded-xl bg-rose-100/90 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 shrink-0">
                   <ShieldAlert className="w-5 h-5" />
                 </span>
                 <div>
                   <h3 className="text-sm font-semibold text-rose-800 dark:text-rose-200">
-                    Resetare completă a platformei (Ștergere totală)
+                    Resetare completă a platformei (ștergere totală)
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-[#8ea7b2] mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Șterge definitiv toate datele operaționale, gestiunile, produsele, inventarele și utilizatorii, readucând aplicația la starea inițială de pre-instalare.
                   </p>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-rose-50/70 dark:bg-[#2a131b] border border-rose-200/80 dark:border-rose-500/30 text-xs text-rose-800 dark:text-rose-200 space-y-1.5">
+              <div className="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/80 dark:border-rose-500/30 text-xs text-rose-800 dark:text-rose-200 space-y-1.5">
                 <p className="font-semibold">Ce se întâmplă după resetare:</p>
                 <p>
                   1. Toate tabelele bazei de date sunt golite complet.
@@ -882,12 +884,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="card p-5 space-y-4">
             <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-emerald-100/90 dark:bg-[#0f332c] text-emerald-700 dark:text-teal-300">
+              <span className="p-2 rounded-xl bg-emerald-100/90 dark:bg-emerald-500/15 text-emerald-700 dark:text-indigo-300">
                 <Shield className="w-4 h-4" />
               </span>
               <div>
                 <h3 className="text-sm font-semibold">Mediu de rulare On-Premises</h3>
-                <p className="text-xs text-slate-400 dark:text-[#7c96a1]">
+                <p className="text-xs text-slate-400 dark:text-slate-400">
                   Zero dependențe cloud · datele rămân local.
                 </p>
               </div>
@@ -926,7 +928,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
 
           <div className="card p-5 space-y-4">
             <h3 className="text-sm font-semibold">Backup bază de date locală</h3>
-            <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Descarcă o copie completă și consistentă a bazei de date SQLite (`.db`) pentru arhivare pe serverul instituției.
             </p>
             <div className="grid grid-cols-3 gap-2.5 text-center">
@@ -974,7 +976,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             </div>
             <form onSubmit={handleCreateUser} className="p-5 space-y-3.5" noValidate>
               {uErr && (
-                <div className="rounded-xl bg-rose-50 dark:bg-[#3a1822] border border-rose-200 dark:border-rose-500/35 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                <div className="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
                   {uErr}
                 </div>
               )}

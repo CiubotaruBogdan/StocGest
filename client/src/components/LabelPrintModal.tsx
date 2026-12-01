@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Printer } from 'lucide-react';
 import { Product } from '../types';
 import { BarcodeDisplay } from './BarcodeDisplay';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface LabelPrintModalProps {
   product: Product;
@@ -13,6 +14,7 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({ product, onClo
   const [columns, setColumns] = useState(3);
   const [showPrice, setShowPrice] = useState(false);
   const [showSku, setShowSku] = useState(true);
+  useEscapeKey(onClose);
 
   const items = Array.from({ length: Math.max(1, Math.min(48, copies)) });
 
@@ -23,7 +25,7 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({ product, onClo
           <div>
             <h3 className="text-base font-semibold">Tipărire etichete cod de bare</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {product.name} — <span className="font-mono">{product.barcode}</span>
+              {product.name} · <span className="font-mono">{product.barcode}</span>
             </p>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">

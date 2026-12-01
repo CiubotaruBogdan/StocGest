@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, ClipboardCheck } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { Product, Warehouse } from '../types';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export type StockOpType = 'IN' | 'OUT' | 'TRANSFER' | 'ADJUST';
 
@@ -22,6 +23,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
   onClose,
   onDone,
 }) => {
+  useEscapeKey(onClose);
   const [opType, setOpType] = useState<StockOpType>(initialType);
   const firstWh = initialWarehouseId || product.stocks[0]?.warehouse_id || warehouses[0]?.id || 0;
   const secondWh = warehouses.find((w) => w.id !== firstWh)?.id || firstWh;
@@ -194,7 +196,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
                 const qty = product.stocks.find((s) => s.warehouse_id === w.id)?.quantity ?? 0;
                 return (
                   <option key={w.id} value={w.id}>
-                    {w.code} — {w.name} (stoc curent: {qty} {product.unit})
+                    {w.code} · {w.name} (stoc curent: {qty} {product.unit})
                   </option>
                 );
               })}
@@ -219,7 +221,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
                   .filter((w) => w.id !== warehouseId)
                   .map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.code} — {w.name}
+                      {w.code} · {w.name}
                     </option>
                   ))}
               </select>

@@ -3,6 +3,7 @@ import { X, Wand2, Plus, Trash2, Sparkles, SlidersHorizontal, Warehouse as Wareh
 import { apiFetch } from '../api/client';
 import { BarcodeFormat, GlobalOption, Product, ProductCustomOption, Warehouse } from '../types';
 import { BarcodeDisplay } from './BarcodeDisplay';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface ProductFormModalProps {
   product?: Product | null;
@@ -31,6 +32,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   onSaved,
 }) => {
   const isEdit = Boolean(product);
+  useEscapeKey(onClose);
 
   const [name, setName] = useState(product?.name || '');
   const [barcode, setBarcode] = useState(product?.barcode || prefillBarcode || '');
@@ -337,7 +339,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                           }
                           className="input-field"
                         >
-                          <option value="">— Selectează —</option>
+                          <option value="">Selectează...</option>
                           {opt.options.map((choice) => (
                             <option key={choice} value={choice}>
                               {choice}
@@ -468,7 +470,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     >
                       {warehouses.map((w) => (
                         <option key={w.id} value={w.id}>
-                          {w.code} — {w.name}
+                          {w.code} · {w.name}
                         </option>
                       ))}
                     </select>

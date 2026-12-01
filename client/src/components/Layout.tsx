@@ -20,6 +20,7 @@ import {
 import { AppPage } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface LayoutProps {
   activePage: AppPage;
@@ -40,6 +41,8 @@ export const Layout: React.FC<LayoutProps> = ({
   const { isDark, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickCode, setQuickCode] = useState('');
+
+  useEscapeKey(() => setMobileOpen(false), mobileOpen);
 
   const navItems: {
     id: AppPage;
@@ -74,7 +77,7 @@ export const Layout: React.FC<LayoutProps> = ({
       id: 'persons',
       label: 'Gestiune pe persoană',
       icon: <Users className="w-4 h-4" strokeWidth={1.75} />,
-      accent: 'bg-teal-100/90 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300',
+      accent: 'bg-teal-100/90 text-teal-700 dark:bg-teal-900/40 dark:text-indigo-300',
       visible: true,
     },
     {
@@ -149,7 +152,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            On-Premises v1.4.0
+            On-premises v1.4.0
           </div>
         </div>
       </div>
@@ -205,8 +208,8 @@ export const Layout: React.FC<LayoutProps> = ({
           <button
             onClick={toggleTheme}
             className="btn-icon-theme"
-            title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
-            aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+            title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
+            aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
           >
             {isDark ? (
               <Sun className="w-4 h-4 text-amber-300" />
@@ -288,8 +291,8 @@ export const Layout: React.FC<LayoutProps> = ({
           <button
             onClick={toggleTheme}
             className="btn-icon-theme"
-            title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
-            aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+            title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
+            aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
           >
             {isDark ? (
               <Sun className="w-4 h-4 text-amber-300" />

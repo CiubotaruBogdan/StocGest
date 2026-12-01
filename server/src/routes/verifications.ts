@@ -135,8 +135,8 @@ function canVerifyWarehouse(userId: number, role: string, warehouseId: number): 
   return Boolean(row);
 }
 
-// 1. Portal Verificator: returnează gestiunile și persoanele arondate utilizatorului curent
-// (pentru Administrator / Gestionar returnează toate gestiunile și persoanele active)
+// 1. Portal verificator: returnează gestiunile și persoanele arondate utilizatorului curent
+// (pentru administrator / Gestionar returnează toate gestiunile și persoanele active)
 router.get(
   '/my-scope',
   authenticate,
@@ -185,7 +185,7 @@ router.get(
     const recentWarehouseAudits = db
       .prepare(
         `SELECT wa.id, 'warehouse' as audit_kind, wa.warehouse_id as target_id,
-                w.code || ' — ' || w.name as target_name,
+                w.code || ' · ' || w.name as target_name,
                 wa.status, wa.started_at, wa.completed_at, wa.notes,
                 u.full_name as started_by_name,
                 (SELECT COUNT(*) FROM warehouse_audit_items WHERE audit_id = wa.id AND item_type = 'expected') as expected_lines,
@@ -504,7 +504,7 @@ router.post(
         message = `Bifat: ${matched.product_name} (${nextQty}/${matched.expected_qty} ${matched.unit}).`;
       } else {
         outcome = 'over';
-        message = `ATENȚIE: ${matched.product_name} depășește scripticul (${nextQty}/${matched.expected_qty} ${matched.unit} — plus +${nextQty - Number(matched.expected_qty)}).`;
+        message = `ATENȚIE: ${matched.product_name} depășește scripticul (${nextQty}/${matched.expected_qty} ${matched.unit} · plus +${nextQty - Number(matched.expected_qty)}).`;
       }
 
       res.json({

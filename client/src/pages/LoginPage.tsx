@@ -151,8 +151,8 @@ export const LoginPage: React.FC = () => {
       <button
         onClick={toggleTheme}
         className="absolute top-4 right-4 btn-icon-theme"
-        title={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
-        aria-label={isDark ? 'Comută la Mod Zi' : 'Comută la Mod Noapte'}
+        title={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
+        aria-label={isDark ? 'Comută la modul zi' : 'Comută la modul noapte'}
       >
         {isDark ? (
           <Sun className="w-4 h-4 text-amber-300" />
@@ -164,18 +164,18 @@ export const LoginPage: React.FC = () => {
       <div className="w-full max-w-md space-y-5">
         {/* Minimal Brand Header */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-sky-100/90 dark:bg-[#103042] text-sky-700 dark:text-teal-300 flex items-center justify-center mx-auto border border-sky-200/70 dark:border-teal-400/20">
+          <div className="w-12 h-12 rounded-2xl bg-sky-100/90 dark:bg-indigo-500/15 text-sky-700 dark:text-indigo-300 flex items-center justify-center mx-auto border border-sky-200/70 dark:border-indigo-400/25">
             <ScanBarcode className="w-6 h-6" strokeWidth={1.75} />
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
             StocGest
           </h1>
-          <p className="text-xs text-slate-500 dark:text-[#8ea7b2]">{institutionName}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{institutionName}</p>
         </div>
 
         {/* First-Run Initialization Notice */}
         {isFreshSetup && (
-          <div className="rounded-2xl p-4 bg-amber-50/90 dark:bg-[#2a2213] border border-amber-200 dark:border-amber-400/30 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
+          <div className="rounded-2xl p-4 bg-amber-50/90 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-400/25 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
             <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-300" />
             <div className="space-y-1">
               <p className="font-semibold">Inițializare platformă necesară</p>
@@ -201,7 +201,7 @@ export const LoginPage: React.FC = () => {
                 className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition ${
                   mode === 'login'
                     ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-[#8ea7b2]'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 <LogIn className="w-3.5 h-3.5" /> Autentificare
@@ -216,7 +216,7 @@ export const LoginPage: React.FC = () => {
                 className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition ${
                   mode === 'register'
                     ? 'bg-white dark:bg-night-card text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-[#8ea7b2]'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 <UserPlus className="w-3.5 h-3.5" /> Cont nou
@@ -228,8 +228,8 @@ export const LoginPage: React.FC = () => {
             <div
               className={`rounded-xl px-4 py-3 text-xs flex items-start gap-2.5 border ${
                 errorCode === 'ACCOUNT_PENDING'
-                  ? 'bg-amber-50 dark:bg-[#2a2213] border-amber-200 dark:border-amber-400/35 text-amber-800 dark:text-amber-200'
-                  : 'bg-rose-50 dark:bg-[#3a1822] border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-200'
+                  ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-400/25 text-amber-800 dark:text-amber-200'
+                  : 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-400/25 text-rose-700 dark:text-rose-200'
               }`}
             >
               {errorCode === 'ACCOUNT_PENDING' ? (
@@ -242,7 +242,7 @@ export const LoginPage: React.FC = () => {
           )}
 
           {regSuccess && (
-            <div className="rounded-xl px-4 py-3.5 text-xs bg-emerald-50 dark:bg-[#0f332c] border border-emerald-200 dark:border-teal-400/35 text-emerald-800 dark:text-teal-200 flex items-start gap-2.5">
+            <div className="rounded-xl px-4 py-3.5 text-xs bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-teal-400/35 text-emerald-800 dark:text-indigo-200 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-medium">Cerere înregistrată!</p>
@@ -278,7 +278,7 @@ export const LoginPage: React.FC = () => {
                 {loading
                   ? 'Se verifică...'
                   : isFreshSetup
-                    ? 'Autentificare & Pornire Inițializare'
+                    ? 'Autentificare și pornire inițializare'
                     : 'Intră în aplicație'}
               </button>
             </form>
@@ -372,7 +372,7 @@ export const LoginPage: React.FC = () => {
                   />
                 </div>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-[#6e8a95]">
+              <p className="text-[11px] text-slate-400 dark:text-slate-500">
                 Contul nou va fi activat după aprobarea de către un Administrator.
               </p>
               <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
