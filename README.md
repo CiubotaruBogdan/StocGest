@@ -1,6 +1,6 @@
-# StocGest · Platformă de gestiune a stocurilor (`v1.5.0`)
+# StocGest · Platformă de gestiune a stocurilor (`v2.0.0`)
 
-**StocGest** este o aplicație web complet **on-premises** (self-hosted, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare pe roluri cu aprobare conturi de către administrator, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile și management pe gestiuni.
+**StocGest v2.0.0** este o aplicație web self-hosted (instalare locală, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție sau unitate militară. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare cu 6 roluri instituționale și separare strictă a atribuțiilor, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile, gestiune pe persoană și conformitate integrală cu legislația MApN.
 
 > **Ghid pas-cu-pas de instalare:** Consultați **[TUTORIAL_INSTALARE.md](./TUTORIAL_INSTALARE.md)** pentru instrucțiuni complete pe **Docker Compose**, **Ubuntu / Debian Linux (`systemd`)**, **Windows / Windows Server**, publicare în rețea LAN cu **Nginx + HTTPS**, configurare scanner USB / COM și backup automat.
 
@@ -24,6 +24,14 @@
 |---|---|
 | ![Conformitate MApN Light](docs/screenshots/07-compliance-mapn-light.png) | ![Conformitate MApN Dark](docs/screenshots/08-compliance-mapn-dark.png) |
 
+| Fișă de magazie cod 14-3-8 & barare Fi.-12 art. 20 (`v2.0.0`) | Predare-primire, suplinire 60z & garanții (`v2.0.0`) |
+|---|---|
+| ![Fișă de magazie cod 14-3-8](docs/screenshots/09-fisa-magazie-v20.png) | ![Predări și suplinire 60 zile](docs/screenshots/10-predari-suplinire-v20.png) |
+
+| Șabloane documente M.256/2024 (`v2.0.0`) | Verificator automat componente & integritate sistem (`v2.0.0`) |
+|---|---|
+| ![Șabloane documente M.256/2024](docs/screenshots/11-sabloane-m256-v20.png) | ![Verificator componente sistem](docs/screenshots/12-verificator-sistem-v20.png) |
+
 ---
 
 ## Funcționalități principale
@@ -35,9 +43,11 @@
    - Export Excel-friendly (CSV cu UTF-8 BOM pentru diacritice românești) pentru catalogul de produse și istoricul mișcărilor.
 
 2. **Autentificare, Înregistrare & Aprobare Conturi de către Administrator**
-   - Patru roluri instituționale distincte:
-     - **Administrator**: aprobă / respinge / suspendă conturi, schimbă roluri, arondează verificatori, configurează setările instituției și contorul de coduri de bare, efectuează backup DB, **importă date de test specifice unei unități militare (U.M. 01482)** sau **resetează complet platforma**, și administrează complet gestiunile, opțiunile și produsele.
-     - **Gestionar**: asociat pe tip de gestiune; adaugă / editează produse, generează coduri de bare incrementale, configurează opțiuni, operează intrări (NIR), ieșiri (Bon de consum), transferuri între gestiuni, inventar pe persoane și arondări de verificatori.
+   - Șase roluri instituționale cu separare strictă a atribuțiilor (Ordin M.25/2012 & Fi.-12 art. 13):
+     - **Administrator**: aprobă / respinge / suspendă conturi, schimbă roluri, arondează verificatori, configurează setările instituției, șabloanele M.256/2024 și contorul de coduri de bare, rulează verificatorul de integritate, efectuează backup DB, **importă date de test specifice unei unități militare (U.M. 01482)** sau **resetează complet platforma**, și administrează complet gestiunile, opțiunile și produsele.
+     - **Comandant / Aprobare (`comandant`)**: nu poate opera fizic stocuri (`403`) și nu poate fi membru în comisia de inventariere; aprobă oficial sesiuni de inventariere Fi.-12, procese-verbale de predare-primire, propuneri de declasare/casare (M.207/2021) și decizii de imputare (M.64/2024), accesează Dosarul complet Fi.-12 și exportul Excel 31.12.
+     - **Contabil financiar (`contabil`)**: separare strictă față de gestiunea fizică (blocat pe backend cu `403` la mișcări fizice de stoc și stornări, și blocat prin validare automată `Fi.-12 art. 13` din comisiile de inventariere); vizualizează rapoarte, exportă Situația 31.12, barează Fișe de magazie și verifică garanțiile / dosarele de pagube.
+     - **Gestionar**: asociat pe tip de gestiune; adaugă / editează produse, generează coduri de bare incrementale, configurează opțiuni, operează intrări (NIR), ieșiri (Bon de consum), transferuri între gestiuni, stornări oficiale, inventar pe persoane și arondări de verificatori.
      - **Verificator (Comisie inventar)**: interfață **simplificată și dedicată**, fără meniuri complexe; vede exclusiv **gestiunile întregi** și **persoanele** care i-au fost arondate și verifică bunurile direct prin scanare (checklist live + Proces-Verbal imprimabil).
      - **Administrator clădire**: asociat pe pavilion / corp de clădire; consultă catalogul și gestiunile, utilizează scannerul de coduri de bare și tipărește etichete (fără drept de modificare administrativă).
    - **Securitate inițială & Installer Walkthrough (6 pași)**: pe o instalare curată (`SEED_DEMO_DATA=false` sau după reset), platforma pornește cu contul **`admin` / `admin`** și obligă schimbarea parolei la prima inițializare cu o parolă puternică (minim **12 caractere** cu majuscule, minuscule, cifre și caractere speciale + generator criptografic integrat). Pentru responsabilii creați în Installer, parolele se generează automat și se trimit pe email (SMTP intern sau outbox local `data/outbox-emails/`).
@@ -100,9 +110,21 @@
    - **Dosar diferențe și răspundere materială (M.64/2024)** pentru minusuri/plusuri, cercetare administrativă, angajament de plată și decizie de imputare.
    - **Documente tipizate printabile** din istoricul mișcărilor (*NIR*, *Bon de consum*, *Bon de predare-transfer-restituire*).
 
+12. **Pachet Complet `v2.0.0` · Integritate, Documente Oficiale & Verificator Sistem**
+   - **Separare strictă a atribuțiilor (Ordin M.25/2012 & Fi.-12 art. 13)**: roluri noi `contabil` și `comandant`, interdicție aplicată pe backend la operarea stocurilor fizice și blocare automată a contabilului/comandantului din comisiile de inventariere.
+   - **Numerotare secvențială atomică & Jurnal imutabil cu Stornare oficială**: alocare automată pe tip de document (`NIR-2026-...`, `BC-2026-...`, `BPTR-2026-...`, `ST-2026-...`) și corecție exclusiv prin mișcare inversă de stornare (cu blocare dublă stornare `409`).
+   - **Contrasemnare obligatorie în timpul predării-primiri active (M.25/2012)**: blocare cu `409` pe gestiunile în predare-primire activă până la completarea contrasemnăturii predător + primitor.
+   - **Fișă de magazie analitică (cod 14-3-8) & barare oficială Fi.-12 art. 20**: sold scriptic cumulativ pe fiecare material/gestiune, viză roșie de barare cu OZU și membru comisie înainte de numărarea faptică și tipărire A4.
+   - **Dosar complet de inventariere Fi.-12**: generare printabilă consolidată cu antet M.256/2024, componența comisiei, declarația gestionarului (Anexa 3), situația stocurilor, barările de fișe, mișcările din timpul inventarierii, pagube și propuneri de casare.
+   - **Suplinire temporară 60 zile & restituire garanție 10 zile lucrătoare**: calcul automat `zile scurse / 60 zile` cu alertă depășire și calcul automat termen de 10 zile lucrătoare la eliberarea garanției.
+   - **Calculator 3 oferte de piață (Ordin M.64/2024)**: calcul automat al valorii de înlocuire din 3 oferte reale în dosarele de răspundere materială.
+   - **Fișă individuală de echipare M.87/2009 & status misiune/detașare**: marcare *Misiune externă (> 60 zile)* / *Detașat* pe personal și fișă individuală printabilă conform M.87/2009.
+   - **Șabloane documente M.256/2024**: configurare eșalon superior, funcție și nume comandant, șef logistică/S4, contabil șef și notă de subsol propagate automat în Excel 31.12 și documentele tipărite.
+   - **Verificator automat componente și integritate sistem**: diagnostic live din panoul **Administrare → Sistem și backup** pentru SQLite WAL + integritate + chei străine, runtime Node.js, ExcelJS, director stocare/outbox, pachet web SPA, separarea atribuțiilor M.25/2012 și modul de notificare email.
+
 ---
 
-## Pornire rapidă On-Premises
+## Pornire rapidă (instalare locală)
 
 > Pentru ghidul detaliat (inclusiv `systemd`, Windows Firewall, Nginx HTTPS și backup), citiți **[TUTORIAL_INSTALARE.md](./TUTORIAL_INSTALARE.md)**.
 
@@ -146,10 +168,14 @@ La prima pornire pe o bază de date goală, aplicația creează conturile iniți
 | Rol | Utilizator | Parolă | Status inițial |
 |---|---|---|---|
 | **Administrator** | `admin` | `admin123` | Aprobat |
+| **Comandant unitate** *(după import U.M. 01482)* | `comandant.um` | `Comandant#2026!` | Aprobat |
+| **Contabil financiar** *(după import U.M. 01482)* | `contabil.um` | `Financiar#2026!` | Aprobat |
 | **Gestionar** | `gestionar` | `gest123` | Aprobat |
 | **Verificator** | `verificator` | `verif123` | Aprobat *(arondat la `G-02`, `G-03`, `ANG-001`, `ANG-002`)* |
 | **Utilizator** | `utilizator` | `user123` | Aprobat |
 | *(Exemplu cerere nouă)* | `maria.ionescu` | `parola123` | **În așteptare aprobare** |
+
+> **Notă pentru instalare curată de producție (`SEED_DEMO_DATA=false`):** aplicația pornește doar cu contul inițial **`admin` / `admin`** și impune schimbarea obligatorie a parolei (minim 12 caractere: majuscule, minuscule, cifre și caractere speciale) în cadrul asistentului de configurare în 6 pași.
 
 ---
 

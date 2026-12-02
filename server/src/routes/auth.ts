@@ -7,8 +7,23 @@ import { formatPasswordPolicyError, validateStrongPassword } from '../utils/pass
 
 const router = Router();
 
-const roleEnum = z.enum(['administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator']);
-const selfRegisterRoleEnum = z.enum(['administrator_cladire', 'utilizator', 'gestionar', 'verificator']);
+const roleEnum = z.enum([
+  'administrator',
+  'gestionar',
+  'verificator',
+  'administrator_cladire',
+  'contabil',
+  'comandant',
+  'utilizator',
+]);
+const selfRegisterRoleEnum = z.enum([
+  'administrator_cladire',
+  'utilizator',
+  'gestionar',
+  'verificator',
+  'contabil',
+  'comandant',
+]);
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, 'Introduceți numele de utilizator sau emailul.'),

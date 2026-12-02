@@ -25,8 +25,8 @@ export function initDatabase(): void {
       full_name TEXT NOT NULL,
       department TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
-      requested_role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
+      role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'contabil', 'comandant', 'utilizator')),
+      requested_role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'contabil', 'comandant', 'utilizator')),
       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
       must_change_password INTEGER NOT NULL DEFAULT 0,
       building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
@@ -432,15 +432,42 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_handovers_wh ON warehouse_handovers(warehouse_id);
     CREATE INDEX IF NOT EXISTS idx_disposals_product ON disposal_proposals(product_id);
     CREATE INDEX IF NOT EXISTS idx_damages_wh ON damage_cases(warehouse_id);
+
+    CREATE TABLE IF NOT EXISTS warehouse_card_bars (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      inventory_id INTEGER REFERENCES official_inventories(id) ON DELETE SET NULL,
+      ozu_number TEXT NOT NULL DEFAULT '',
+      barred_qty REAL NOT NULL DEFAULT 0,
+      barred_by_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS document_sequences (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      doc_year INTEGER NOT NULL,
+      warehouse_id INTEGER NOT NULL DEFAULT 0,
+      doc_type TEXT NOT NULL,
+      last_seq INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (doc_year, warehouse_id, doc_type)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_card_bars_wh_prod ON warehouse_card_bars(warehouse_id, product_id);
   `);
 
-  // Safe migration for existing SQLite databases created before v1.2.0 (adds 'verificator' to users CHECK constraint)
+  // Safe migration for existing SQLite databases (adds 'verificator', 'administrator_cladire', 'contabil', 'comandant' to users CHECK constraint)
   const usersTableSql = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
     .get() as { sql?: string } | undefined;
   if (
     usersTableSql?.sql &&
-    (!usersTableSql.sql.includes("'verificator'") || !usersTableSql.sql.includes("'administrator_cladire'"))
+    (!usersTableSql.sql.includes("'verificator'") ||
+      !usersTableSql.sql.includes("'administrator_cladire'") ||
+      !usersTableSql.sql.includes("'contabil'") ||
+      !usersTableSql.sql.includes("'comandant'"))
   ) {
     db.pragma('foreign_keys = OFF');
     const existingCols = (db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).map(
@@ -458,8 +485,8 @@ export function initDatabase(): void {
           full_name TEXT NOT NULL,
           department TEXT NOT NULL DEFAULT '',
           password_hash TEXT NOT NULL,
-          role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
-          requested_role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'utilizator')),
+          role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'contabil', 'comandant', 'utilizator')),
+          requested_role TEXT NOT NULL DEFAULT 'administrator_cladire' CHECK (requested_role IN ('administrator', 'gestionar', 'verificator', 'administrator_cladire', 'contabil', 'comandant', 'utilizator')),
           status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
           must_change_password INTEGER NOT NULL DEFAULT 0,
           building_id INTEGER REFERENCES buildings(id) ON DELETE SET NULL,
@@ -535,6 +562,11 @@ export function initDatabase(): void {
 
   ensureColumn('stock_movements', 'doc_type', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('stock_movements', 'during_inventory', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('stock_movements', 'storno_of_movement_id', 'INTEGER REFERENCES stock_movements(id) ON DELETE SET NULL');
+  ensureColumn('stock_movements', 'countersigned_by', "TEXT NOT NULL DEFAULT ''");
+
+  ensureColumn('damage_cases', 'market_offers_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn('manager_guarantees', 'refund_deadline', "TEXT NOT NULL DEFAULT ''");
 
   ensureColumn('persons', 'mission_status', "TEXT NOT NULL DEFAULT 'prezent'");
   ensureColumn('persons', 'mission_details', "TEXT NOT NULL DEFAULT ''");
@@ -569,6 +601,13 @@ export function initDatabase(): void {
     barcode_next_sequence: '1',
     allow_negative_stock: 'false',
     allow_self_registration: 'true',
+    require_document_no: 'false',
+    doc_header_echelon: 'MINISTERUL APĂRĂRII NAȚIONALE',
+    doc_commander_title: 'Comandantul / Șeful unității',
+    doc_commander_name: '',
+    doc_logistics_chief: '',
+    doc_chief_accountant: '',
+    doc_footer_note: 'Document generat conform Ordin M.256/2024 și Normelor Fi.-12 (M.Of. 769/2025).',
   };
 
   const insertSetting = db.prepare(

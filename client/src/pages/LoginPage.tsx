@@ -31,7 +31,9 @@ export const LoginPage: React.FC = () => {
   const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regDept, setRegDept] = useState('');
-  const [regRole, setRegRole] = useState<'administrator_cladire' | 'gestionar' | 'verificator'>(
+  const [regRole, setRegRole] = useState<
+    'administrator_cladire' | 'gestionar' | 'verificator' | 'contabil' | 'comandant'
+  >(
     'administrator_cladire'
   );
   const [regPassword, setRegPassword] = useState('');
@@ -297,7 +299,12 @@ export const LoginPage: React.FC = () => {
                     value={regRole}
                     onChange={(e) =>
                       setRegRole(
-                        e.target.value as 'administrator_cladire' | 'gestionar' | 'verificator'
+                        e.target.value as
+                          | 'administrator_cladire'
+                          | 'gestionar'
+                          | 'verificator'
+                          | 'contabil'
+                          | 'comandant'
                       )
                     }
                     className="input-field"
@@ -305,6 +312,8 @@ export const LoginPage: React.FC = () => {
                     <option value="administrator_cladire">Administrator clădire</option>
                     <option value="verificator">Verificator (Comisie inventar)</option>
                     <option value="gestionar">Gestionar</option>
+                    <option value="contabil">Contabil financiar (M.25/2012)</option>
+                    <option value="comandant">Comandant unitate (Aprobări OZU)</option>
                   </select>
                 </div>
               </div>
@@ -397,6 +406,14 @@ export const LoginPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="badge-mint">Administrator clădire</span>
                   <span className="font-mono text-slate-600 dark:text-slate-300">utilizator / user123</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="badge-mint">Contabil (U.M. 01482)</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300">contabil.um / Financiar#2026!</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="badge-rose">Comandant (U.M. 01482)</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300">comandant.um / Comandant#2026!</span>
                 </div>
               </div>
             )}

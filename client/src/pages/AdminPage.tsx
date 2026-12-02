@@ -18,6 +18,9 @@ import {
   PackagePlus,
   Building2,
   Layers,
+  Activity,
+  FileText,
+  RefreshCw,
 } from 'lucide-react';
 import { apiFetch, downloadFile } from '../api/client';
 import { User, UserRole } from '../types';
@@ -43,6 +46,24 @@ interface SystemInfo {
   };
 }
 
+interface DiagnosticCheck {
+  key?: string;
+  id?: string;
+  label?: string;
+  name?: string;
+  status: 'ok' | 'warn' | 'warning' | 'error';
+  details?: string;
+  detail?: string;
+}
+
+interface DiagnosticsResponse {
+  version: string;
+  checked_at: string;
+  overall?: 'ok' | 'warn' | 'warning' | 'error';
+  overall_status?: 'ok' | 'warn' | 'warning' | 'error';
+  checks: DiagnosticCheck[];
+}
+
 interface MilitaryImportSummary {
   buildings: number;
   warehouse_types: number;
@@ -65,6 +86,10 @@ function roleLabel(role?: UserRole): string {
   switch (role) {
     case 'administrator':
       return 'Administrator';
+    case 'comandant':
+      return 'Comandant unitate';
+    case 'contabil':
+      return 'Contabil financiar';
     case 'gestionar':
       return 'Gestionar';
     case 'verificator':
@@ -84,6 +109,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
   const [roleSelections, setRoleSelections] = useState<Record<number, UserRole>>({});
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsResponse | null>(null);
+  const [diagLoading, setDiagLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   // Military test data import & Platform reset state
@@ -141,11 +168,24 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
     }
   }, []);
 
+  const loadDiagnostics = useCallback(async () => {
+    setDiagLoading(true);
+    try {
+      const data = await apiFetch<DiagnosticsResponse>('/api/settings/diagnostics');
+      setDiagnostics(data);
+    } catch {
+      setDiagnostics(null);
+    } finally {
+      setDiagLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadUsers();
     loadSettings();
     loadSystem();
-  }, [loadUsers, loadSettings, loadSystem]);
+    loadDiagnostics();
+  }, [loadUsers, loadSettings, loadSystem, loadDiagnostics]);
 
   const showTempNotice = (msg: string) => {
     setNotice(msg);
@@ -463,6 +503,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                         <option value="administrator_cladire">Administrator clădire</option>
                         <option value="verificator">Verificator</option>
                         <option value="gestionar">Gestionar</option>
+                        <option value="contabil">Contabil financiar</option>
+                        <option value="comandant">Comandant unitate</option>
                         <option value="administrator">Administrator</option>
                       </select>
 
@@ -544,6 +586,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                             className="input-field py-1 px-2 text-xs w-44"
                           >
                             <option value="administrator">Administrator</option>
+                            <option value="comandant">Comandant unitate</option>
+                            <option value="contabil">Contabil financiar</option>
                             <option value="gestionar">Gestionar</option>
                             <option value="verificator">Verificator</option>
                             <option value="administrator_cladire">Administrator clădire</option>
@@ -706,6 +750,89 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
               />
               <span>Permite stoc negativ la operațiunile de ieșire</span>
             </label>
+            <label className="flex items-center gap-2.5 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.require_document_no === 'true'}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    require_document_no: e.target.checked ? 'true' : 'false',
+                  })
+                }
+                className="rounded"
+              />
+              <span>Impune număr de document justificativ la fiecare mișcare de stoc (alocare secvențială automată)</span>
+            </label>
+          </div>
+
+          <div className="pt-4 border-t border-slate-200/70 dark:border-night-border space-y-3">
+            <h4 className="text-xs font-semibold flex items-center gap-1.5 text-sky-700 dark:text-sky-300">
+              <FileText className="w-4 h-4" /> Șabloane antete și semnături documente (Ordin M.256/2024)
+            </h4>
+            <div>
+              <label className="block text-xs font-medium mb-1">Eșalon superior / Antet oficial</label>
+              <input
+                type="text"
+                value={settings.doc_header_echelon || ''}
+                onChange={(e) => setSettings({ ...settings, doc_header_echelon: e.target.value })}
+                placeholder="MINISTERUL APĂRĂRII NAȚIONALE"
+                className="input-field text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Funcție comandant pe documente</label>
+                <input
+                  type="text"
+                  value={settings.doc_commander_title || ''}
+                  onChange={(e) => setSettings({ ...settings, doc_commander_title: e.target.value })}
+                  placeholder="COMANDANTUL UNITĂȚII MILITARE"
+                  className="input-field text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Grad și nume comandant</label>
+                <input
+                  type="text"
+                  value={settings.doc_commander_name || ''}
+                  onChange={(e) => setSettings({ ...settings, doc_commander_name: e.target.value })}
+                  placeholder="ex. Col. ing. Vasile Munteanu"
+                  className="input-field text-xs"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Șef logistică / S4</label>
+                <input
+                  type="text"
+                  value={settings.doc_logistics_chief || ''}
+                  onChange={(e) => setSettings({ ...settings, doc_logistics_chief: e.target.value })}
+                  placeholder="ex. Lt.-Col. Sorin Drăgan"
+                  className="input-field text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Contabil șef / Șef financiar</label>
+                <input
+                  type="text"
+                  value={settings.doc_chief_accountant || ''}
+                  onChange={(e) => setSettings({ ...settings, doc_chief_accountant: e.target.value })}
+                  placeholder="ex. Cpt. fin. Elena Dumitrescu"
+                  className="input-field text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Notă de subsol documente tipărite</label>
+              <input
+                type="text"
+                value={settings.doc_footer_note || ''}
+                onChange={(e) => setSettings({ ...settings, doc_footer_note: e.target.value })}
+                className="input-field text-xs"
+              />
+            </div>
           </div>
 
           <div className="pt-2">
@@ -756,15 +883,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border">
-                  <div className="font-semibold text-slate-800 dark:text-white">12 repere cu coduri de bare</div>
+                  <div className="font-semibold text-slate-800 dark:text-white">14 repere NATO cu coduri de bare</div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Stații radio criptate, Toughbook, căști IIIA, veste MOLLE, generatoare, corturi
+                    Stații radio criptate, Toughbook, căști IIIA, veste MOLLE, generatoare, corturi, rații, lubrifianți
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border">
-                  <div className="font-semibold text-slate-800 dark:text-white">5 cadre și 2 verificatori</div>
+                  <div className="font-semibold text-slate-800 dark:text-white">5 cadre, contabil, comandant și verificatori</div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Fișe inventar individual active, arondări Comisia de inventariere, NIR-uri
+                    Fișe inventar, separare atribuții M.25/2012, barare Fi.-12, suplinire 49/60z, oferte M.64/2024
                   </div>
                 </div>
               </div>
@@ -881,6 +1008,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
 
       {/* TAB 4: ON-PREMISES SYSTEM & SQLITE BACKUP */}
       {tab === 'system' && sysInfo && (
+        <div className="space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="card p-5 space-y-4">
             <div className="flex items-center gap-2">
@@ -959,6 +1087,85 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             </button>
           </div>
         </div>
+
+        {/* Verificator automat de componente și integritate sistem */}
+        <div className="card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="p-2 rounded-xl bg-sky-100/90 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">
+                <Activity className="w-4 h-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold">Verificator automat componente și integritate sistem</h3>
+                <p className="text-xs text-slate-400">
+                  Verifică SQLite WAL, Runtime Node.js, modul Excel 31.12, stocare locală, pachet web și separarea atribuțiilor M.25/2012.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {diagnostics && (
+                (() => {
+                  const ov = diagnostics.overall || diagnostics.overall_status || 'ok';
+                  return (
+                    <span
+                      className={
+                        ov === 'ok'
+                          ? 'badge-mint'
+                          : ov === 'warn' || ov === 'warning'
+                            ? 'badge-peach'
+                            : 'badge-rose'
+                      }
+                    >
+                      {ov === 'ok'
+                        ? 'Toate componentele funcționale'
+                        : ov === 'warn' || ov === 'warning'
+                          ? 'Funcțional cu atenționări'
+                          : 'Necesită intervenție'}
+                    </span>
+                  );
+                })()
+              )}
+              <button
+                type="button"
+                onClick={loadDiagnostics}
+                disabled={diagLoading}
+                className="btn-soft text-xs py-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${diagLoading ? 'animate-spin' : ''}`} /> Reverifică
+              </button>
+            </div>
+          </div>
+
+          {diagnostics ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {diagnostics.checks.map((chk, idx) => (
+                <div
+                  key={chk.key || chk.id || idx}
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border flex items-start justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">{chk.label || chk.name}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{chk.details || chk.detail}</div>
+                  </div>
+                  <span
+                    className={
+                      chk.status === 'ok'
+                        ? 'badge-mint shrink-0'
+                        : chk.status === 'warn' || chk.status === 'warning'
+                          ? 'badge-peach shrink-0'
+                          : 'badge-rose shrink-0'
+                    }
+                  >
+                    {chk.status === 'ok' ? 'OK' : chk.status === 'warn' || chk.status === 'warning' ? 'Atenție' : 'Eroare'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">Se rulează verificarea componentelor...</p>
+          )}
+        </div>
+        </div>
       )}
 
       {/* Modal: Create user directly */}
@@ -1009,6 +1216,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                     <option value="administrator_cladire">Administrator clădire</option>
                     <option value="verificator">Verificator</option>
                     <option value="gestionar">Gestionar</option>
+                    <option value="contabil">Contabil financiar</option>
+                    <option value="comandant">Comandant unitate</option>
                     <option value="administrator">Administrator</option>
                   </select>
                 </div>

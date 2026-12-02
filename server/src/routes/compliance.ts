@@ -536,6 +536,22 @@ router.post(
       }
     }
 
+    // Fi.-12 art. 13 & M.25/2012: Contabilii și Comandantul unității nu pot face parte din comisia de inventariere
+    if (d.members.length > 0) {
+      for (const m of d.members) {
+        const matchedUser = m.user_id
+          ? (db.prepare('SELECT id, full_name, role FROM users WHERE id = ?').get(m.user_id) as { id: number; full_name: string; role: string } | undefined)
+          : (db.prepare('SELECT id, full_name, role FROM users WHERE LOWER(full_name) = LOWER(?)').get(m.full_name.trim()) as { id: number; full_name: string; role: string } | undefined);
+        if (matchedUser && (matchedUser.role === 'contabil' || matchedUser.role === 'comandant')) {
+          const roleTxt = matchedUser.role === 'contabil' ? 'Contabil / Financiar' : 'Comandant';
+          res.status(400).json({
+            error: `Incompatibilitate Fi.-12 art. 13: ${matchedUser.full_name} are rolul ${roleTxt} și nu poate face parte din comisia de inventariere.`,
+          });
+          return;
+        }
+      }
+    }
+
     const createdId = db.transaction(() => {
       const info = db
         .prepare(
@@ -629,7 +645,7 @@ router.post(
 router.put(
   '/inventories/:id/status',
   authenticate,
-  requireRole('administrator', 'gestionar', 'verificator'),
+  requireRole('administrator', 'comandant', 'gestionar', 'verificator'),
   (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const inv = db.prepare('SELECT * FROM official_inventories WHERE id = ?').get(id) as any;
@@ -686,6 +702,132 @@ router.put(
     res.json({ inventory: enrichInventory(updated) });
   }
 );
+
+// Dosar complet al inventarierii Fi.-12 (consolidare într-un singur pachet oficial printabil)
+router.get('/inventories/:id/dossier', authenticate, (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const invRow = db
+    .prepare(
+      `SELECT oi.*, w.code as warehouse_code, w.name as warehouse_name, w.manager_name as warehouse_manager
+       FROM official_inventories oi
+       LEFT JOIN warehouses w ON w.id = oi.warehouse_id
+       WHERE oi.id = ?`
+    )
+    .get(id) as any;
+  if (!invRow) {
+    res.status(404).json({ error: 'Sesiunea de inventariere nu există.' });
+    return;
+  }
+  const inventory = enrichInventory(invRow);
+  const whFilter = invRow.warehouse_id ? 'AND sl.warehouse_id = ?' : '';
+  const whParams = invRow.warehouse_id ? [invRow.warehouse_id] : [];
+
+  const depotGoods = db
+    .prepare(
+      `SELECT p.barcode, p.name, p.unit, p.unit_price, p.nato_class, p.regime, p.quality_status,
+              sl.quantity, sl.shelf_location, w.code as warehouse_code, w.name as warehouse_name
+       FROM stock_levels sl
+       JOIN products p ON p.id = sl.product_id
+       JOIN warehouses w ON w.id = sl.warehouse_id
+       WHERE sl.quantity > 0 ${whFilter}
+       ORDER BY p.nato_class, p.name`
+    )
+    .all(...whParams);
+
+  const inUseGoods = db
+    .prepare(
+      `SELECT pa.inventory_number, pa.quantity, pa.condition_status, pa.assigned_at,
+              p.barcode, p.name as product_name, p.unit, p.unit_price,
+              per.full_name as person_name, per.department, per.mission_status, per.mission_details,
+              w.code as warehouse_code
+       FROM person_assignments pa
+       JOIN products p ON p.id = pa.product_id
+       JOIN persons per ON per.id = pa.person_id
+       JOIN warehouses w ON w.id = pa.warehouse_id
+       WHERE pa.status = 'active' ${invRow.warehouse_id ? 'AND pa.warehouse_id = ?' : ''}
+       ORDER BY per.full_name, p.name`
+    )
+    .all(...whParams);
+
+  const cardBars = db
+    .prepare(
+      `SELECT b.*, p.name as product_name, p.barcode as product_barcode, w.code as warehouse_code
+       FROM warehouse_card_bars b
+       JOIN products p ON p.id = b.product_id
+       JOIN warehouses w ON w.id = b.warehouse_id
+       WHERE b.inventory_id = ? ${invRow.warehouse_id ? 'OR b.warehouse_id = ?' : ''}
+       ORDER BY b.created_at DESC LIMIT 100`
+    )
+    .all(...(invRow.warehouse_id ? [id, invRow.warehouse_id] : [id]));
+
+  const damages = db
+    .prepare(
+      `SELECT dc.*, p.name as product_name, w.code as warehouse_code
+       FROM damage_cases dc
+       LEFT JOIN products p ON p.id = dc.product_id
+       LEFT JOIN warehouses w ON w.id = dc.warehouse_id
+       WHERE dc.inventory_id = ? ${invRow.warehouse_id ? 'OR dc.warehouse_id = ?' : ''}
+       ORDER BY dc.id DESC`
+    )
+    .all(...(invRow.warehouse_id ? [id, invRow.warehouse_id] : [id]));
+
+  const disposals = db
+    .prepare(
+      `SELECT dp.*, p.name as product_name, w.code as warehouse_code
+       FROM disposal_proposals dp
+       JOIN products p ON p.id = dp.product_id
+       LEFT JOIN warehouses w ON w.id = dp.warehouse_id
+      WHERE dp.inventory_id = ? ${invRow.warehouse_id ? 'OR dp.warehouse_id = ?' : ''}
+      ORDER BY dp.id DESC`
+    )
+    .all(...(invRow.warehouse_id ? [id, invRow.warehouse_id] : [id]));
+
+  const duringInvMovements = db
+    .prepare(
+      `SELECT sm.created_at, sm.movement_type, sm.document_no, sm.quantity, p.name as product_name
+       FROM stock_movements sm
+       JOIN products p ON p.id = sm.product_id
+       WHERE sm.during_inventory = 1
+         ${invRow.warehouse_id ? 'AND (sm.from_warehouse_id = ? OR sm.to_warehouse_id = ?)' : ''}
+       ORDER BY sm.created_at DESC LIMIT 100`
+    )
+    .all(...(invRow.warehouse_id ? [invRow.warehouse_id, invRow.warehouse_id] : []));
+
+  const allSettings = getAllSettings();
+  const totalUnits = (depotGoods as any[]).reduce((acc, g) => acc + Number(g.quantity || 0), 0);
+  const totalValue = (depotGoods as any[]).reduce(
+    (acc, g) => acc + Number(g.quantity || 0) * Number(g.unit_price || 0),
+    0
+  );
+
+  res.json({
+    generated_at: new Date().toISOString(),
+    templates: {
+      echelon: allSettings.doc_header_echelon || 'MINISTERUL APĂRĂRII NAȚIONALE',
+      institution_name: allSettings.institution_name || 'Unitatea Militară',
+      commander_title: allSettings.doc_commander_title || 'COMANDANTUL UNITĂȚII',
+      commander_name: allSettings.doc_commander_name || allSettings.institution_director || '',
+      logistics_chief: allSettings.doc_logistics_chief || '',
+      chief_accountant: allSettings.doc_chief_accountant || '',
+      footer_note: allSettings.doc_footer_note || '',
+    },
+    inventory,
+    settings: allSettings,
+    depot_goods: depotGoods,
+    stock_snapshot: depotGoods,
+    in_use_goods: inUseGoods,
+    mission_goods: (inUseGoods as any[]).filter((x) => x.mission_status && x.mission_status !== 'prezent'),
+    during_inventory_movements: duringInvMovements,
+    card_bars: cardBars,
+    damages,
+    disposals,
+    totals: {
+      total_positions: depotGoods.length,
+      total_units: totalUnits,
+      total_value: totalValue,
+    },
+  });
+});
 
 // Liste separate de inventariere generate automat conform Fi.-12 (art. 31, 32, 38, 40, 59)
 router.get('/inventories/:id/separate-lists', authenticate, (req: Request, res: Response) => {
@@ -859,6 +1001,11 @@ router.get('/handovers', authenticate, (_req: Request, res: Response) => {
       ...h,
       seals_applied: Boolean(h.seals_applied),
       days_left: daysBetween(h.deadline_date, new Date()),
+      days_elapsed: Math.max(0, -daysBetween(h.start_date, new Date())),
+      exceeded_60_days:
+        h.handover_type === 'suplinire_temporara' &&
+        h.status !== 'aprobat' &&
+        daysBetween(h.deadline_date, new Date()) < 0,
     }));
   res.json({ handovers: rows });
 });
@@ -918,7 +1065,7 @@ router.post(
 router.put(
   '/handovers/:id/status',
   authenticate,
-  requireRole('administrator', 'gestionar'),
+  requireRole('administrator', 'comandant', 'gestionar'),
   (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const existing = db.prepare('SELECT * FROM warehouse_handovers WHERE id = ?').get(id) as any;
@@ -962,6 +1109,14 @@ router.put(
         db.prepare(
           'UPDATE warehouses SET manager_name = ?, manager_user_id = ?, updated_at = datetime(\'now\') WHERE id = ?'
         ).run(existing.to_manager_name, existing.to_user_id ?? null, existing.warehouse_id);
+
+        // M.25/2012: termen legal de 10 zile lucrătoare pentru restituirea garanției predătorului
+        const refundDeadline = addWorkingDays(new Date().toISOString().slice(0, 10), 10);
+        db.prepare(
+          `UPDATE manager_guarantees
+           SET refund_deadline = ?, updated_at = datetime('now')
+           WHERE (warehouse_id = ? OR LOWER(full_name) = LOWER(?)) AND status IN ('constituita', 'in_constituire')`
+        ).run(refundDeadline, existing.warehouse_id, existing.from_manager_name);
       }
     })();
 
@@ -1194,7 +1349,7 @@ router.post(
 router.put(
   '/disposals/:id/status',
   authenticate,
-  requireRole('administrator', 'gestionar'),
+  requireRole('administrator', 'comandant', 'gestionar'),
   (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const ex = db.prepare('SELECT * FROM disposal_proposals WHERE id = ?').get(id) as any;
@@ -1297,6 +1452,7 @@ const damageSchema = z.object({
   quantity: z.number().positive().default(1),
   accounting_value: z.number().min(0).default(0),
   replacement_value: z.number().min(0).default(0),
+  market_offers: z.array(z.number().positive()).max(10).optional().default([]),
   responsible_name: z.string().trim().max(120).optional().default(''),
   manager_explanation: z.string().trim().max(1000).optional().default(''),
   commission_notes: z.string().trim().max(1000).optional().default(''),
@@ -1314,14 +1470,23 @@ router.get('/damages', authenticate, (_req: Request, res: Response) => {
        LEFT JOIN product_serial_units su ON su.id = dc.serial_unit_id
        ORDER BY dc.id DESC`
     )
-    .all();
+    .all()
+    .map((d: any) => {
+      let offers: number[] = [];
+      try {
+        offers = JSON.parse(d.market_offers_json || '[]');
+      } catch {
+        offers = [];
+      }
+      return { ...d, market_offers: offers };
+    });
   res.json({ damages });
 });
 
 router.post(
   '/damages',
   authenticate,
-  requireRole('administrator', 'gestionar', 'verificator'),
+  requireRole('administrator', 'comandant', 'gestionar', 'verificator'),
   (req: Request, res: Response) => {
     const parsed = damageSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1329,13 +1494,21 @@ router.post(
       return;
     }
     const d = parsed.data;
+    // M.64/2024: calcul automat valoare de înlocuire din minim 3 oferte piață, niciodată sub valoarea de procurare/contabilă
+    let computedReplacement = d.replacement_value;
+    if (d.market_offers.length > 0) {
+      const avgOffer = d.market_offers.reduce((a, b) => a + b, 0) / d.market_offers.length;
+      computedReplacement = Number(Math.max(avgOffer * d.quantity, d.accounting_value).toFixed(2));
+    } else if (computedReplacement < d.accounting_value) {
+      computedReplacement = d.accounting_value;
+    }
     const info = db
       .prepare(
         `INSERT INTO damage_cases
          (case_no, inventory_id, warehouse_id, product_id, serial_unit_id, discrepancy_type, quantity,
-          accounting_value, replacement_value, responsible_name, manager_explanation, commission_notes,
+          accounting_value, replacement_value, market_offers_json, responsible_name, manager_explanation, commission_notes,
           payment_commitment_no, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         d.case_no,
@@ -1346,7 +1519,8 @@ router.post(
         d.discrepancy_type,
         d.quantity,
         d.accounting_value,
-        d.replacement_value,
+        computedReplacement,
+        JSON.stringify(d.market_offers),
         d.responsible_name,
         d.manager_explanation,
         d.commission_notes,
@@ -1361,7 +1535,7 @@ router.post(
 router.put(
   '/damages/:id',
   authenticate,
-  requireRole('administrator', 'gestionar', 'verificator'),
+  requireRole('administrator', 'comandant', 'gestionar', 'verificator'),
   (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const ex = db.prepare('SELECT * FROM damage_cases WHERE id = ?').get(id) as any;
@@ -1369,14 +1543,25 @@ router.put(
       res.status(404).json({ error: 'Dosarul nu există.' });
       return;
     }
+    let nextOffersJson = ex.market_offers_json || '[]';
+    let nextReplacement = req.body?.replacement_value !== undefined ? Number(req.body.replacement_value) : ex.replacement_value;
+    if (Array.isArray(req.body?.market_offers)) {
+      const offers = req.body.market_offers.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
+      nextOffersJson = JSON.stringify(offers);
+      if (offers.length > 0) {
+        const avgOffer = offers.reduce((a: number, b: number) => a + b, 0) / offers.length;
+        nextReplacement = Number(Math.max(avgOffer * Number(ex.quantity || 1), Number(ex.accounting_value || 0)).toFixed(2));
+      }
+    }
     db.prepare(
       `UPDATE damage_cases
-       SET status = ?, replacement_value = ?, responsible_name = ?, manager_explanation = ?,
+       SET status = ?, replacement_value = ?, market_offers_json = ?, responsible_name = ?, manager_explanation = ?,
            commission_notes = ?, payment_commitment_no = ?
        WHERE id = ?`
     ).run(
       req.body?.status ?? ex.status,
-      req.body?.replacement_value !== undefined ? Number(req.body.replacement_value) : ex.replacement_value,
+      nextReplacement,
+      nextOffersJson,
       req.body?.responsible_name ?? ex.responsible_name,
       req.body?.manager_explanation ?? ex.manager_explanation,
       req.body?.commission_notes ?? ex.commission_notes,
@@ -1406,7 +1591,11 @@ router.get('/export/situatie-31-12', authenticate, async (req: Request, res: Res
   const year = Number(req.query.year) || new Date().getFullYear();
   const settings = getAllSettings();
   const unitName = settings.institution_name || 'Unitatea Militară';
-  const commanderName = settings.institution_director || '................................';
+  const echelonHeader = settings.doc_header_echelon || 'MINISTERUL APĂRĂRII NAȚIONALE';
+  const commanderTitle = settings.doc_commander_title || `Comandantul / Șeful ${unitName}`;
+  const commanderName = settings.doc_commander_name || settings.institution_director || '................................';
+  const logisticsChief = settings.doc_logistics_chief || '................................';
+  const chiefAccountant = settings.doc_chief_accountant || '................................';
 
   // Excludere automată bunuri propuse/aprobate pentru scoatere din funcțiune/declasare (Fi.-12 Anexa 4 pct. 7)
   const products = db
@@ -1466,13 +1655,23 @@ router.get('/export/situatie-31-12', authenticate, async (req: Request, res: Res
   ];
 
   // Header oficial Aprob Comandant
+  ws.mergeCells('A1:D1');
+  ws.getCell('A1').value = echelonHeader;
+  ws.getCell('A1').font = fontBold;
+  ws.getCell('A1').alignment = { horizontal: 'left' };
+
+  ws.mergeCells('A2:D2');
+  ws.getCell('A2').value = unitName;
+  ws.getCell('A2').font = fontBase;
+  ws.getCell('A2').alignment = { horizontal: 'left' };
+
   ws.mergeCells('G1:I1');
   ws.getCell('G1').value = 'APROB';
   ws.getCell('G1').font = fontBold;
   ws.getCell('G1').alignment = { horizontal: 'center' };
 
   ws.mergeCells('G2:I2');
-  ws.getCell('G2').value = `Comandantul / Șeful ${unitName}`;
+  ws.getCell('G2').value = commanderTitle;
   ws.getCell('G2').font = fontBase;
   ws.getCell('G2').alignment = { horizontal: 'center' };
 
@@ -1629,6 +1828,22 @@ router.get('/export/situatie-31-12', authenticate, async (req: Request, res: Res
 
   ws.mergeCells(rowIdx, 7, rowIdx, 9);
   ws.getCell(rowIdx, 7).value = 'Întocmit,';
+  ws.getCell(rowIdx, 7).font = fontBase;
+  ws.getCell(rowIdx, 7).alignment = { horizontal: 'center' };
+
+  rowIdx += 1;
+  ws.mergeCells(rowIdx, 1, rowIdx, 3);
+  ws.getCell(rowIdx, 1).value = logisticsChief;
+  ws.getCell(rowIdx, 1).font = fontBold;
+  ws.getCell(rowIdx, 1).alignment = { horizontal: 'center' };
+
+  ws.mergeCells(rowIdx, 4, rowIdx, 6);
+  ws.getCell(rowIdx, 4).value = chiefAccountant;
+  ws.getCell(rowIdx, 4).font = fontBold;
+  ws.getCell(rowIdx, 4).alignment = { horizontal: 'center' };
+
+  ws.mergeCells(rowIdx, 7, rowIdx, 9);
+  ws.getCell(rowIdx, 7).value = 'Compartiment logistică / gestiuni';
   ws.getCell(rowIdx, 7).font = fontBase;
   ws.getCell(rowIdx, 7).alignment = { horizontal: 'center' };
 

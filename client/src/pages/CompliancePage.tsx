@@ -95,7 +95,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
   products,
   onRefreshCore,
 }) => {
-  const { isAdmin, canManageStock, settings } = useAuth();
+  const { isAdmin, canManageStock, canApproveCompliance, settings } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('alerts');
   const [loading, setLoading] = useState(true);
   const [exportYear, setExportYear] = useState(new Date().getFullYear());
@@ -294,6 +294,12 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
     manager_explanation: '',
     commission_notes: '',
     payment_commitment_no: '',
+    offer1_supplier: '',
+    offer1_price: '',
+    offer2_supplier: '',
+    offer2_price: '',
+    offer3_supplier: '',
+    offer3_price: '',
   });
 
   // Print helpers
@@ -619,6 +625,98 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
     }
   };
 
+  const printInventoryDossier = async (inv: OfficialInventory) => {
+    try {
+      const dossier = await apiFetch<{
+        generated_at: string;
+        templates: Record<string, string>;
+        inventory: OfficialInventory & {
+          members: Array<{ full_name: string; rank_title: string; member_role: string }>;
+          manager_declaration: Record<string, string>;
+        };
+        card_bars: Array<{
+          created_at: string;
+          product_name: string;
+          product_barcode: string;
+          barred_qty: number;
+          ozu_number: string;
+          barred_by_name: string;
+        }>;
+        during_inventory_movements: Array<{
+          created_at: string;
+          movement_type: string;
+          document_no: string;
+          product_name: string;
+          quantity: number;
+        }>;
+        stock_snapshot: Array<{
+          barcode: string;
+          name: string;
+          unit: string;
+          nato_class: string;
+          quantity: number;
+          unit_price: number;
+        }>;
+        damages: Array<{
+          case_no: string;
+          discrepancy_type: string;
+          product_name: string;
+          accounting_value: number;
+          replacement_value: number;
+          status: string;
+        }>;
+        totals: { total_positions: number; total_units: number; total_value: number };
+      }>(`/api/compliance/inventories/${inv.id}/dossier`);
+
+      const t = dossier.templates || {};
+      const d = dossier.inventory.manager_declaration || {};
+      const win = window.open('', '_blank', 'width=980,height=800');
+      if (!win) return;
+      win.document.write(`<!doctype html><html lang="ro"><head><meta charset="utf-8"/><title>Dosar complet inventariere ${dossier.inventory.ozu_number}</title>
+<style>
+body{font-family:"Times New Roman",serif;padding:28px;color:#111;font-size:12px;line-height:1.4;}
+h1{font-size:17px;text-align:center;margin:10px 0 4px;}
+h2{font-size:13px;border-bottom:1px solid #222;padding-bottom:3px;margin-top:18px;}
+.meta{display:flex;justify-content:space-between;margin-bottom:12px;}
+table{width:100%;border-collapse:collapse;margin-top:8px;}
+th,td{border:1px solid #222;padding:5px 7px;text-align:left;}
+th{background:#f0f3f8;text-align:center;}
+.num{text-align:right;}
+.signs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:36px;text-align:center;}
+@media print{button{display:none!important;}}
+</style></head><body>
+<div class="meta"><div><strong>${t.echelon || 'MINISTERUL APĂRĂRII NAȚIONALE'}</strong><br/>${t.institution_name || settings.institution_name || 'Unitatea Militară'}</div><div style="text-align:right;">DOSAR INVENTARIERE Fi.-12<br/>Generat: ${dossier.generated_at.slice(0, 10)}</div></div>
+<h1>DOSAR COMPLET DE INVENTARIERE A PATRIMONIULUI</h1>
+<p style="text-align:center;"><strong>${dossier.inventory.title}</strong><br/>${dossier.inventory.ozu_number} / ${dossier.inventory.ozu_date} · Perioadă: ${dossier.inventory.period_start} .. ${dossier.inventory.period_end} · Status: <strong>${dossier.inventory.status}</strong></p>
+
+<h2>1. Comisia de inventariere (Fi.-12 art. 13)</h2>
+<ul>${dossier.inventory.members.map((m) => `<li><strong>${m.full_name}</strong> (${m.rank_title || m.member_role})</li>`).join('') || '<li>Niciun membru înregistrat</li>'}</ul>
+
+<h2>2. Declarația prealabilă a gestionarului (Fi.-12 Anexa 3)</h2>
+<p><strong>Gestionar:</strong> ${d.manager_name || dossier.inventory.warehouse_manager || 'N/A'} · <strong>Data:</strong> ${d.signed_date || 'Nesemnată'} · <strong>Ultime documente:</strong> Intrare ${d.last_in_doc || 'N/A'} / Ieșire ${d.last_out_doc || 'N/A'}</p>
+
+<h2>3. Barări oficiale Fișe de magazie (Fi.-12 art. 20)</h2>
+${dossier.card_bars.length === 0 ? '<p>Nu au fost înregistrate barări individuale pentru această sesiune.</p>' : `<table><thead><tr><th>Data</th><th>Material</th><th>Sold barat</th><th>OZU</th><th>Membru comisie</th></tr></thead><tbody>${dossier.card_bars.map((b) => `<tr><td>${(b.created_at || '').slice(0, 10)}</td><td>${b.product_name} (${b.product_barcode})</td><td class="num">${b.barred_qty}</td><td>${b.ozu_number || 'OZU'}</td><td>${b.barred_by_name || 'Comisie'}</td></tr>`).join('')}</tbody></table>`}
+
+<h2>4. Mișcări aprobate în timpul inventarierii (Fi.-12 art. 23)</h2>
+${dossier.during_inventory_movements.length === 0 ? '<p>Nu s-au efectuat mișcări de bunuri pe durata inventarierii.</p>' : `<table><thead><tr><th>Data</th><th>Tip</th><th>Document</th><th>Material</th><th>Cantitate</th></tr></thead><tbody>${dossier.during_inventory_movements.map((m) => `<tr><td>${m.created_at.slice(0, 10)}</td><td>${m.movement_type}</td><td>${m.document_no}</td><td>${m.product_name}</td><td class="num">${m.quantity}</td></tr>`).join('')}</tbody></table>`}
+
+<h2>5. Situația stocurilor scriptice (${dossier.totals.total_positions} poziții · Valoare totală: ${dossier.totals.total_value.toFixed(2)} RON)</h2>
+<table><thead><tr><th>Cod bare</th><th>Denumire bun</th><th>Clasă NATO</th><th>U.M.</th><th>Cantitate</th><th>Preț unitar</th><th>Valoare (RON)</th></tr></thead><tbody>${dossier.stock_snapshot.map((s) => `<tr><td>${s.barcode}</td><td>${s.name}</td><td>${s.nato_class}</td><td style="text-align:center;">${s.unit}</td><td class="num">${s.quantity}</td><td class="num">${Number(s.unit_price || 0).toFixed(2)}</td><td class="num">${(Number(s.quantity) * Number(s.unit_price || 0)).toFixed(2)}</td></tr>`).join('')}</tbody></table>
+
+<h2>6. Diferențe și dosare de răspundere materială (M.64/2024)</h2>
+${dossier.damages.length === 0 ? '<p>Nu au fost constatate diferențe sau pagube în această sesiune.</p>' : `<table><thead><tr><th>Dosar</th><th>Tip</th><th>Bun material</th><th>Val. contabilă</th><th>Val. înlocuire</th><th>Status</th></tr></thead><tbody>${dossier.damages.map((dm) => `<tr><td>${dm.case_no}</td><td>${dm.discrepancy_type}</td><td>${dm.product_name || 'N/A'}</td><td class="num">${Number(dm.accounting_value).toFixed(2)}</td><td class="num">${Number(dm.replacement_value).toFixed(2)}</td><td>${dm.status}</td></tr>`).join('')}</tbody></table>`}
+
+<div class="signs"><div><strong>APROB,<br/>${t.commander_title || 'COMANDANTUL UNITĂȚII'}</strong><br/><br/>${t.commander_name || '...........................'}</div><div><strong>Președinte comisie</strong><br/><br/>${dossier.inventory.members[0]?.full_name || '...........................'}</div><div><strong>Vizat contabilitate</strong><br/><br/>${t.chief_accountant || '...........................'}</div></div>
+<p style="margin-top:24px;font-size:10px;text-align:center;color:#555;">${t.footer_note || ''}</p>
+<div style="margin-top:16px;text-align:center;"><button onclick="window.print()" style="padding:8px 18px;font-size:13px;cursor:pointer;">Tipărește Dosarul Complet Fi.-12</button></div>
+</body></html>`);
+      win.document.close();
+    } catch (err: unknown) {
+      showToast('err', err instanceof Error ? err.message : 'Eroare la generarea dosarului complet Fi.-12.');
+    }
+  };
+
   const handleCreateHandover = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -757,6 +855,11 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
 
   const handleCreateDamage = async (e: React.FormEvent) => {
     e.preventDefault();
+    const marketOffers = [
+      { supplier: dmgForm.offer1_supplier.trim(), price: Number(dmgForm.offer1_price) || 0 },
+      { supplier: dmgForm.offer2_supplier.trim(), price: Number(dmgForm.offer2_price) || 0 },
+      { supplier: dmgForm.offer3_supplier.trim(), price: Number(dmgForm.offer3_price) || 0 },
+    ].filter((o) => o.supplier && o.price > 0);
     try {
       await apiFetch('/api/compliance/damages', {
         method: 'POST',
@@ -769,6 +872,7 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
           quantity: Number(dmgForm.quantity) || 1,
           accounting_value: Number(dmgForm.accounting_value) || 0,
           replacement_value: Number(dmgForm.replacement_value) || 0,
+          market_offers: marketOffers,
           responsible_name: dmgForm.responsible_name,
           manager_explanation: dmgForm.manager_explanation,
           commission_notes: dmgForm.commission_notes,
@@ -1225,6 +1329,9 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                         <button type="button" onClick={() => openSeparateLists(inv)} className="btn-pastel-sky text-xs py-1.5">
                           <ClipboardList className="w-3.5 h-3.5" /> Liste separate Fi.-12
                         </button>
+                        <button type="button" onClick={() => printInventoryDossier(inv)} className="btn-pastel-lavender text-xs py-1.5">
+                          <Printer className="w-3.5 h-3.5" /> Dosar complet Fi.-12
+                        </button>
                       </div>
                     </div>
 
@@ -1243,9 +1350,10 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                         )}
                       </div>
 
-                      {canManageStock && inv.status !== 'aprobata' && (
+                      {(canManageStock || canApproveCompliance) && inv.status !== 'aprobata' && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <button
+                          {canManageStock && (
+                            <button
                             type="button"
                             onClick={() => handleInventoryStatus(inv, inv.status, !inv.freeze_movements)}
                             className="btn-soft text-xs py-1"
@@ -1260,7 +1368,8 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                               </>
                             )}
                           </button>
-                          {inv.status !== 'in_desfasurare' && inv.status !== 'finalizata' && (
+                          )}
+                          {canManageStock && inv.status !== 'in_desfasurare' && inv.status !== 'finalizata' && (
                             <button
                               type="button"
                               onClick={() => handleInventoryStatus(inv, 'in_desfasurare', true)}
@@ -1269,7 +1378,7 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                               Pornește inventarierea
                             </button>
                           )}
-                          {inv.status === 'in_desfasurare' && (
+                          {canManageStock && inv.status === 'in_desfasurare' && (
                             <button
                               type="button"
                               onClick={() => handleInventoryStatus(inv, 'finalizata', false)}
@@ -1278,6 +1387,7 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                               Finalizează
                             </button>
                           )}
+                          {canApproveCompliance && (
                           <button
                             type="button"
                             onClick={() => handleInventoryStatus(inv, 'aprobata', false)}
@@ -1285,6 +1395,7 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                           >
                             Aprobă (Comandant)
                           </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1347,6 +1458,13 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                             <span className={h.handover_type === 'suplinire_temporara' ? 'badge-lavender' : 'badge-sky'}>
                               {h.handover_type === 'suplinire_temporara' ? 'Suplinire (60z)' : 'Predare-primire (30z)'}
                             </span>
+                            {h.handover_type === 'suplinire_temporara' && h.days_elapsed !== undefined && h.status !== 'aprobat' && (
+                              <div className="mt-1">
+                                <span className={h.exceeded_60_days || h.days_elapsed >= 45 ? 'badge-rose text-[10px]' : 'badge-peach text-[10px]'}>
+                                  {h.days_elapsed} / 60 zile scurse
+                                </span>
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-4">
                             <div>De la: <strong>{h.from_manager_name}</strong></div>
@@ -1381,7 +1499,7 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                                 Semnează
                               </button>
                             )}
-                            {canManageStock && h.status !== 'aprobat' && (
+                            {canApproveCompliance && h.status !== 'aprobat' && (
                               <button type="button" onClick={() => handleHandoverStatus(h, 'aprobat')} className="btn-pastel-mint py-1 px-2 text-[11px]">
                                 Aprobă
                               </button>
@@ -1460,6 +1578,11 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                               <span className={g.status === 'constituita' ? 'badge-mint' : g.status === 'in_constituire' ? 'badge-peach' : 'badge-slate'}>
                                 {g.status === 'constituita' ? 'Constituită' : g.status === 'in_constituire' ? 'În constituire' : g.status}
                               </span>
+                              {g.refund_deadline && (
+                                <div className="text-[10px] text-amber-700 dark:text-amber-300 font-mono mt-0.5">
+                                  Restituire (10z lucr.): {g.refund_deadline}
+                                </div>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1545,7 +1668,7 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                                 Avize CFP/Juridic
                               </button>
                             )}
-                            {canManageStock && (d.status === 'propus' || d.status === 'avizat_cfp_juridic') && (
+                            {canApproveCompliance && (d.status === 'propus' || d.status === 'avizat_cfp_juridic') && (
                               <button type="button" onClick={() => handleDisposalStatus(d, 'aprobat')} className="btn-pastel-peach py-1 px-2 text-[11px]">
                                 Aprobă
                               </button>
@@ -1626,6 +1749,11 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                             <div className="text-rose-600 dark:text-rose-400 font-semibold">
                               Înlocuire: {dc.replacement_value.toFixed(2)}
                             </div>
+                            {dc.market_offers && dc.market_offers.length > 0 && (
+                              <div className="text-[10px] text-slate-400 font-sans mt-0.5">
+                                {dc.market_offers.length} oferte piață M.64
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-4">
                             {canManageStock ? (
@@ -2378,6 +2506,19 @@ h1{font-size:16px;text-align:center;margin:12px 0;}
                 <div>
                   <label className="block font-medium mb-1">Valoare înlocuire (RON)</label>
                   <input type="number" min="0" step="0.01" value={dmgForm.replacement_value} onChange={(e) => setDmgForm({ ...dmgForm, replacement_value: e.target.value })} className="input-field font-mono" />
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-night-surface border border-slate-200/70 dark:border-night-border space-y-2">
+                <div className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                  Calculator valoare de înlocuire din 3 oferte de piață (M.64/2024, niciodată sub valoarea contabilă)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="text" value={dmgForm.offer1_supplier} onChange={(e) => setDmgForm({ ...dmgForm, offer1_supplier: e.target.value })} placeholder="Ofertant 1 (furnizor)" className="input-field" />
+                  <input type="number" min="0" step="0.01" value={dmgForm.offer1_price} onChange={(e) => setDmgForm({ ...dmgForm, offer1_price: e.target.value })} placeholder="Preț 1 (RON)" className="input-field font-mono" />
+                  <input type="text" value={dmgForm.offer2_supplier} onChange={(e) => setDmgForm({ ...dmgForm, offer2_supplier: e.target.value })} placeholder="Ofertant 2 (furnizor)" className="input-field" />
+                  <input type="number" min="0" step="0.01" value={dmgForm.offer2_price} onChange={(e) => setDmgForm({ ...dmgForm, offer2_price: e.target.value })} placeholder="Preț 2 (RON)" className="input-field font-mono" />
+                  <input type="text" value={dmgForm.offer3_supplier} onChange={(e) => setDmgForm({ ...dmgForm, offer3_supplier: e.target.value })} placeholder="Ofertant 3 (furnizor)" className="input-field" />
+                  <input type="number" min="0" step="0.01" value={dmgForm.offer3_price} onChange={(e) => setDmgForm({ ...dmgForm, offer3_price: e.target.value })} placeholder="Preț 3 (RON)" className="input-field font-mono" />
                 </div>
               </div>
               <div>

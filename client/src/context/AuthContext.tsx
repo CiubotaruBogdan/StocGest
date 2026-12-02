@@ -12,6 +12,9 @@ interface AuthContextValue {
   canManageStock: boolean;
   isAdmin: boolean;
   isVerifier: boolean;
+  isAccountant: boolean;
+  isCommander: boolean;
+  canApproveCompliance: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -28,6 +31,9 @@ const AuthContext = createContext<AuthContextValue>({
   canManageStock: false,
   isAdmin: false,
   isVerifier: false,
+  isAccountant: false,
+  isCommander: false,
+  canApproveCompliance: false,
   login: async () => {},
   logout: async () => {},
   refreshSession: async () => {},
@@ -103,6 +109,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAdmin = user?.role === 'administrator';
   const canManageStock = user?.role === 'administrator' || user?.role === 'gestionar';
   const isVerifier = user?.role === 'verificator';
+  const isAccountant = user?.role === 'contabil';
+  const isCommander = user?.role === 'comandant';
+  const canApproveCompliance = user?.role === 'administrator' || user?.role === 'comandant';
 
   return (
     <AuthContext.Provider
@@ -116,6 +125,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         canManageStock,
         isAdmin,
         isVerifier,
+        isAccountant,
+        isCommander,
+        canApproveCompliance,
         login,
         logout,
         refreshSession,

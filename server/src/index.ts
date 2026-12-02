@@ -42,7 +42,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
     service: 'stocgest',
-    version: '1.5.0',
+    version: '2.0.0',
     timestamp: new Date().toISOString(),
   });
 });
@@ -85,7 +85,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(config.port, config.host, () => {
   console.log('==============================================================');
-  console.log('  StocGest v1.5.0 | Sistem gestiune stocuri (conformitate MApN)');
+  console.log('  StocGest v2.0.0 | Sistem gestiune stocuri și conformitate MApN');
   console.log(`  URL local:   http://localhost:${config.port}`);
   console.log(`  Ascultă pe:  ${config.host}:${config.port}`);
   console.log(`  Bază date:   ${config.dbPath}`);

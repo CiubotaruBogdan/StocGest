@@ -1,4 +1,11 @@
-export type UserRole = 'administrator' | 'gestionar' | 'verificator' | 'administrator_cladire' | 'utilizator';
+export type UserRole =
+  | 'administrator'
+  | 'gestionar'
+  | 'verificator'
+  | 'contabil'
+  | 'comandant'
+  | 'administrator_cladire'
+  | 'utilizator';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 export type BarcodeFormat = 'CODE128' | 'EAN13' | 'CODE39' | 'QR';
 export type PastelColor = 'mint' | 'sky' | 'lavender' | 'peach' | 'rose' | 'slate';
@@ -171,9 +178,30 @@ export interface StockMovement {
   document_no: string;
   doc_type?: string;
   during_inventory?: number | boolean;
+  storno_of_movement_id?: number | null;
+  countersigned_by?: string;
   notes: string;
   user_name?: string | null;
   created_at: string;
+}
+
+export interface WarehouseCardBar {
+  id: number;
+  product_id: number;
+  warehouse_id: number;
+  inventory_id: number | null;
+  ozu_number: string;
+  barred_qty: number;
+  barred_by_name: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface MarketOffer {
+  supplier: string;
+  price: number;
+  date?: string;
+  ref?: string;
 }
 
 export interface ScanLog {
@@ -417,6 +445,8 @@ export interface WarehouseHandover {
   start_date: string;
   deadline_date: string;
   days_left?: number;
+  days_elapsed?: number;
+  exceeded_60_days?: boolean;
   inventory_id: number | null;
   inventory_ozu?: string | null;
   inventory_status?: string | null;
@@ -445,6 +475,7 @@ export interface ManagerGuarantee {
   retained_amount: number;
   bank_name: string;
   status: 'in_constituire' | 'constituita' | 'restituita' | 'executata';
+  refund_deadline?: string;
   notes: string;
 }
 
@@ -496,6 +527,7 @@ export interface DamageCase {
   quantity: number;
   accounting_value: number;
   replacement_value: number;
+  market_offers?: MarketOffer[];
   responsible_name: string;
   manager_explanation: string;
   commission_notes: string;

@@ -133,11 +133,15 @@ export const Layout: React.FC<LayoutProps> = ({
   const roleBadge =
     user?.role === 'administrator'
       ? { label: 'Administrator', cls: 'badge-lavender' }
-      : user?.role === 'gestionar'
-        ? { label: 'Gestionar', cls: 'badge-sky' }
-        : user?.role === 'verificator'
-          ? { label: 'Verificator', cls: 'badge-peach' }
-          : { label: 'Administrator clădire', cls: 'badge-mint' };
+      : user?.role === 'comandant'
+        ? { label: 'Comandant unitate', cls: 'badge-rose' }
+        : user?.role === 'contabil'
+          ? { label: 'Contabil financiar', cls: 'badge-mint' }
+          : user?.role === 'gestionar'
+            ? { label: 'Gestionar', cls: 'badge-sky' }
+            : user?.role === 'verificator'
+              ? { label: 'Verificator', cls: 'badge-peach' }
+              : { label: 'Administrator clădire', cls: 'badge-mint' };
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,7 +161,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            Gestiune stocuri v1.5.0
+            Gestiune stocuri v2.0.0
           </div>
         </div>
       </div>

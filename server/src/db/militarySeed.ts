@@ -18,6 +18,8 @@ export interface MilitaryImportSummary {
 
 export function clearOperationalData(includeUsersAndSettings: boolean): void {
   db.exec(`
+    DELETE FROM warehouse_card_bars;
+    DELETE FROM document_sequences;
     DELETE FROM damage_cases;
     DELETE FROM disposal_proposals;
     DELETE FROM manager_guarantees;
@@ -73,6 +75,13 @@ export function resetEntirePlatform(): void {
       barcode_next_sequence: '1',
       allow_negative_stock: 'false',
       allow_self_registration: 'true',
+      doc_header_echelon: 'MINISTERUL APĂRĂRII NAȚIONALE',
+      doc_commander_title: 'COMANDANTUL UNITĂȚII MILITARE',
+      doc_commander_name: '',
+      doc_logistics_chief: '',
+      doc_chief_accountant: '',
+      doc_footer_note: 'Document emis electronic prin platforma StocGest în conformitate cu normele MApN.',
+      require_document_no: 'false',
     };
 
     const insertSetting = db.prepare(
@@ -126,9 +135,16 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
       barcode_default_format: 'CODE128',
       barcode_prefix: 'UM01482',
       ean13_prefix: '214',
-      barcode_next_sequence: '13',
+      barcode_next_sequence: '15',
       allow_negative_stock: 'false',
       allow_self_registration: 'true',
+      doc_header_echelon: 'MINISTERUL APĂRĂRII NAȚIONALE · STATUL MAJOR AL FORȚELOR TERESTRE',
+      doc_commander_title: 'COMANDANTUL U.M. 01482 IAȘI',
+      doc_commander_name: 'Col. ing. Vasile Munteanu',
+      doc_logistics_chief: 'Lt.-Col. Sorin Drăgan',
+      doc_chief_accountant: 'Cpt. fin. Elena Dumitrescu',
+      doc_footer_note: 'Generat electronic cu StocGest v2.0.0 · Regim intern U.M. 01482 (M.256/2024).',
+      require_document_no: 'true',
     };
     for (const [k, v] of Object.entries(unitSettings)) {
       upsertSetting.run(k, v);
@@ -333,6 +349,28 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
         role: 'administrator_cladire',
         status: 'pending',
         building_id: bCaz as number | null,
+        warehouse_type_id: null as number | null,
+      },
+      {
+        username: 'contabil.um',
+        email: 'elena.dumitrescu@um01482.mil.local',
+        full_name: 'Cpt. fin. Elena Dumitrescu',
+        department: 'Compartiment Financiar Contabil',
+        pass: 'Financiar#2026!',
+        role: 'contabil',
+        status: 'approved',
+        building_id: bCmd as number | null,
+        warehouse_type_id: null as number | null,
+      },
+      {
+        username: 'comandant.um',
+        email: 'vasile.munteanu@um01482.mil.local',
+        full_name: 'Col. ing. Vasile Munteanu',
+        department: 'Comandament U.M. 01482',
+        pass: 'Comandant#2026!',
+        role: 'comandant',
+        status: 'approved',
+        building_id: bCmd as number | null,
         warehouse_type_id: null as number | null,
       },
     ];
@@ -1092,6 +1130,31 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
       actorAdminId
     );
 
+    // Suplinire temporară M.25/2012 (49 zile scurse din limita maximă de 60 zile -> alertă vizibilă)
+    db.prepare(
+      `INSERT INTO warehouse_handovers
+       (warehouse_id, ozu_number, ozu_date, order_ref, handover_type, from_manager_name, to_manager_name,
+        start_date, deadline_date, inventory_id, seals_applied, discrepancies_notes, status, created_by)
+       VALUES (?, 'OZU nr. 162', ?, 'Ordin delegare S-109', 'suplinire_temporara', ?, ?, ?, ?, NULL, 0, 'Concediu medical gestionar titular; monitorizare prag 60 zile M.25/2012.', 'in_derulare', ?)`
+    ).run(
+      wSm,
+      fmtDate(-50),
+      'Plt. maj. Cristina Marin',
+      'Sg. maj. Vlad Ionescu',
+      fmtDate(-49),
+      fmtDate(11),
+      actorAdminId
+    );
+
+    // Barare oficială Fișă de magazie la inventariere (Fi.-12 art. 20)
+    if (prodIdsBySku['INT-CSC-3A']) {
+      db.prepare(
+        `INSERT INTO warehouse_card_bars
+         (warehouse_id, product_id, inventory_id, ozu_number, barred_qty, barred_by_name, notes, created_by)
+         VALUES (?, ?, ?, 'OZU nr. 198', 45, 'Mr. Dan Tudor (Președinte comisie)', 'Fișa barată și vizată cu cerneală roșie înainte de începerea numărării faptice (Fi.-12 art. 20).', ?)`
+      ).run(wInt, prodIdsBySku['INT-CSC-3A'], invId, actorAdminId);
+    }
+
     // Registrul garanțiilor gestionarilor (M.25/2012 Anexa 1)
     const insGuar = db.prepare(`
       INSERT INTO manager_guarantees
@@ -1153,15 +1216,21 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
 
     // Dosar diferență / degradare (O.G. 121/1998 & M.64/2024)
     if (prodIdsBySku['INT-LNT-12']) {
+      const sampleOffers = JSON.stringify([
+        { supplier: 'TacticalGear România SRL', price: 285, date: fmtDate(-3), ref: 'OF-2026-411' },
+        { supplier: 'Militaria Equip Iași', price: 290, date: fmtDate(-3), ref: 'OF-2026-118' },
+        { supplier: 'Armory Pro Distribution', price: 295, date: fmtDate(-2), ref: 'OF-2026-892' },
+      ]);
       db.prepare(
         `INSERT INTO damage_cases
          (case_no, inventory_id, warehouse_id, product_id, discrepancy_type, quantity, accounting_value,
-          replacement_value, responsible_name, manager_explanation, commission_notes, status, created_by)
-         VALUES ('DOS-RM-2026-01', ?, ?, ?, 'degradare', 1, 265, 290, 'Sg. maj. Marius Oprea', ?, ?, 'cercetare_administrativa', ?)`
+          replacement_value, market_offers_json, responsible_name, manager_explanation, commission_notes, status, created_by)
+         VALUES ('DOS-RM-2026-01', ?, ?, ?, 'degradare', 1, 265, 290, ?, 'Sg. maj. Marius Oprea', ?, ?, 'cercetare_administrativa', ?)`
       ).run(
         invId,
         wInt,
         prodIdsBySku['INT-LNT-12'],
+        sampleOffers,
         'Lanternă deteriorată în timpul exercițiului nocturn din poligon; solicit evaluarea comisiei.',
         'Comisia de cercetare administrativă verifică împrejurările conform M.64/2024.',
         actorAdminId

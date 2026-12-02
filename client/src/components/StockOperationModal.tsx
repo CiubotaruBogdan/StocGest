@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, ClipboardCheck } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { apiFetch, ApiError } from '../api/client';
 import { Product, Warehouse } from '../types';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
@@ -40,8 +40,20 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
     String(product.stocks.find((s) => s.warehouse_id === firstWh)?.min_quantity ?? 0)
   );
   const [duringInventory, setDuringInventory] = useState(false);
+  const [countersignedBy, setCountersignedBy] = useState('');
+  const [requiresCountersign, setRequiresCountersign] = useState(false);
+  const [nextDocPreview, setNextDocPreview] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!warehouseId) return;
+    apiFetch<{ next_document_no: string }>(
+      `/api/stock/next-doc-number?type=${opType}&warehouse_id=${warehouseId}`
+    )
+      .then((d) => setNextDocPreview(d.next_document_no || ''))
+      .catch(() => setNextDocPreview(''));
+  }, [opType, warehouseId]);
 
   const currentLevel = product.stocks.find((s) => s.warehouse_id === warehouseId);
   const currentQty = currentLevel?.quantity ?? 0;
@@ -67,6 +79,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             shelf_location: shelfLocation,
             document_no: documentNo,
             during_inventory: duringInventory,
+            countersigned_by: countersignedBy.trim(),
             notes,
           }),
         });
@@ -79,6 +92,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             quantity: qtyNum,
             document_no: documentNo,
             during_inventory: duringInventory,
+            countersigned_by: countersignedBy.trim(),
             notes,
           }),
         });
@@ -92,6 +106,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             quantity: qtyNum,
             document_no: documentNo,
             during_inventory: duringInventory,
+            countersigned_by: countersignedBy.trim(),
             notes,
           }),
         });
@@ -106,12 +121,16 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             shelf_location: shelfLocation,
             document_no: documentNo,
             during_inventory: duringInventory,
+            countersigned_by: countersignedBy.trim(),
             notes,
           }),
         });
       }
       onDone();
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.data?.code === 'handover_active') {
+        setRequiresCountersign(true);
+      }
       setError(err instanceof Error ? err.message : 'Eroare la înregistrarea operațiunii.');
     } finally {
       setSubmitting(false);
@@ -269,19 +288,31 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1.5">Nr. document (opțional)</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-medium">Nr. document</label>
+                {nextDocPreview && !documentNo && (
+                  <button
+                    type="button"
+                    onClick={() => setDocumentNo(nextDocPreview)}
+                    className="text-[10px] font-mono text-sky-600 dark:text-sky-300 hover:underline"
+                  >
+                    Alocă {nextDocPreview}
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={documentNo}
                 onChange={(e) => setDocumentNo(e.target.value)}
                 placeholder={
-                  opType === 'IN'
-                    ? 'ex. NIR-2026-045'
+                  nextDocPreview ||
+                  (opType === 'IN'
+                    ? 'Auto: NIR-2026-0001'
                     : opType === 'OUT'
-                      ? 'ex. BC-2026-102'
+                      ? 'Auto: BC-2026-0001'
                       : opType === 'TRANSFER'
-                        ? 'ex. TR-2026-011'
-                        : 'ex. INV-2026-01'
+                        ? 'Auto: BPTR-2026-0001'
+                        : 'Auto: ADJ-2026-0001')
                 }
                 className="input-field font-mono"
               />
@@ -322,6 +353,19 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
               onChange={(e) => setNotes(e.target.value)}
               placeholder="ex. Eliberat către Serviciul Juridic / Recepție furnizor"
               className="input-field"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1.5">
+              Contrasemnătură primitor / delegat {requiresCountersign ? '(obligatoriu pe predare-primire activă) *' : '(opțional, M.25/2012)'}
+            </label>
+            <input
+              type="text"
+              value={countersignedBy}
+              onChange={(e) => setCountersignedBy(e.target.value)}
+              placeholder="ex. Plt. Andrei Bălan (gestionar primitor)"
+              className={`input-field ${requiresCountersign && !countersignedBy.trim() ? 'input-field-error' : ''}`}
             />
           </div>
 

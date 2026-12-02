@@ -130,6 +130,8 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
     phone: '',
     email: '',
     notes: '',
+    mission_status: 'prezent' as 'prezent' | 'misiune_externa' | 'detasat' | 'concediu_lung',
+    mission_details: '',
   });
 
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -335,6 +337,8 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
       phone: '',
       email: '',
       notes: '',
+      mission_status: 'prezent',
+      mission_details: '',
     });
     setPersonModal({ open: true, editing: null });
   };
@@ -350,6 +354,8 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
       phone: p.phone || '',
       email: p.email || '',
       notes: p.notes || '',
+      mission_status: p.mission_status || 'prezent',
+      mission_details: p.mission_details || '',
     });
     setPersonModal({ open: true, editing: p });
   };
@@ -624,6 +630,72 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
     setTimeout(() => window.print(), 80);
   };
 
+  const printFisaM87 = () => {
+    if (!detail) return;
+    const p = detail.person;
+    const echelon = settings.doc_header_echelon || 'MINISTERUL APĂRĂRII NAȚIONALE';
+    const unitName = settings.institution_name || 'Unitatea Militară';
+    const win = window.open('', '_blank', 'width=940,height=760');
+    if (!win) return;
+    const productMap = new Map(products.map((pr) => [pr.id, pr]));
+    const rowsHtml = detail.active_assignments
+      .map((a, idx) => {
+        const prod = productMap.get(a.product_id);
+        const lifespan = prod?.norm_lifespan_months || 0;
+        let dueDateStr = 'Fără durată normată';
+        if (lifespan > 0 && a.assigned_at) {
+          const d = new Date(a.assigned_at.slice(0, 10));
+          if (!isNaN(d.getTime())) {
+            d.setMonth(d.getMonth() + lifespan);
+            dueDateStr = `${lifespan} luni (scadent ${d.toISOString().slice(0, 10)})`;
+          }
+        }
+        return `<tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td>${a.product_name}<br/><small>${a.product_barcode}</small></td>
+          <td style="text-align:center;">${a.inventory_number || 'N/A'}</td>
+          <td style="text-align:center;">${a.quantity} ${a.product_unit}</td>
+          <td>${a.assigned_at.slice(0, 10)}</td>
+          <td>${dueDateStr}</td>
+          <td>${a.document_no || 'N/A'}</td>
+          <td style="text-align:right;">${(Number(a.quantity) * Number(a.unit_price || 0)).toFixed(2)}</td>
+        </tr>`;
+      })
+      .join('');
+    win.document.write(`<!doctype html><html lang="ro"><head><meta charset="utf-8"/><title>Fișă individuală M.87/2009 ${p.full_name}</title>
+<style>
+body{font-family:"Times New Roman",serif;padding:26px;color:#111;font-size:12px;}
+h1{font-size:16px;text-align:center;margin:10px 0 4px;}
+.sub{text-align:center;font-size:11px;color:#444;margin-bottom:14px;}
+.meta{display:flex;justify-content:space-between;margin-bottom:10px;}
+.box{border:1px solid #222;padding:8px 10px;margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+table{width:100%;border-collapse:collapse;}
+th,td{border:1px solid #222;padding:6px 7px;text-align:left;}
+th{background:#f0f3f8;text-align:center;}
+.signs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:36px;text-align:center;}
+@media print{button{display:none!important;}}
+</style></head><body>
+<div class="meta"><div><strong>${echelon}</strong><br/>${unitName}</div><div style="text-align:right;">Ordin MApN nr. M.87/2009<br/>Data: ${new Date().toISOString().slice(0, 10)}</div></div>
+<h1>FIȘĂ INDIVIDUALĂ DE ECHIPARE ȘI EVIDENȚĂ NOMINALĂ</h1>
+<div class="sub">Evidența bunurilor aflate în folosința personală și a duratelor normate de uzură</div>
+<div class="box">
+  <div><strong>Grad, nume și prenume:</strong> ${p.full_name}</div>
+  <div><strong>Marcă / Cod:</strong> ${p.employee_code || 'N/A'}</div>
+  <div><strong>Subunitate / Departament:</strong> ${p.department || 'N/A'}</div>
+  <div><strong>Funcție:</strong> ${p.job_title || 'N/A'}</div>
+  <div><strong>Situație prezență (Fi.-12 art. 32):</strong> ${p.mission_status || 'prezent'} ${p.mission_details ? `(${p.mission_details})` : ''}</div>
+  <div><strong>Valoare totală în folosință:</strong> ${activeTotalValue.toFixed(2)} RON</div>
+</div>
+<table>
+  <thead><tr><th>Nr.</th><th>Denumire bun material</th><th>Nr. inv. / Serie</th><th>Cant.</th><th>Data primirii</th><th>Durată normată (M.87/2009)</th><th>Document</th><th>Valoare (RON)</th></tr></thead>
+  <tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center;">Fără bunuri în folosință activă.</td></tr>'}</tbody>
+</table>
+<div class="signs"><div><strong>Șef logistică / Intendență</strong><br/><br/>${settings.doc_logistics_chief || '...........................'}</div><div><strong>Gestionar</strong><br/><br/>...........................</div><div><strong>Semnătura titularului</strong><br/><br/>${p.full_name}</div></div>
+<div style="margin-top:20px;text-align:center;"><button onclick="window.print()" style="padding:8px 18px;font-size:13px;cursor:pointer;">Tipărește Fișa M.87/2009</button></div>
+</body></html>`);
+    win.document.close();
+  };
+
   const selectedPerson = detail?.person ?? null;
   const activeTotalValue = useMemo(
     () =>
@@ -772,6 +844,15 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                           {selectedPerson.employee_code}
                         </span>
                       )}
+                      {selectedPerson.mission_status && selectedPerson.mission_status !== 'prezent' && (
+                        <span className="badge-rose text-[11px]" title={selectedPerson.mission_details || ''}>
+                          {selectedPerson.mission_status === 'misiune_externa'
+                            ? 'Misiune externă (Fi.-12 art. 32)'
+                            : selectedPerson.mission_status === 'detasat'
+                              ? 'Detașat > 60 zile'
+                              : 'Concediu prelungit'}
+                        </span>
+                      )}
                       {activeAudit && (
                         <span className="badge-peach text-[11px]">
                           Inventariere în curs ({activeAudit.summary.progress_pct}%)
@@ -827,6 +908,13 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                       title="Tipărește fișă inventar personal"
                     >
                       <Printer className="w-3.5 h-3.5" /> Fișă
+                    </button>
+                    <button
+                      onClick={printFisaM87}
+                      className="btn-soft text-xs py-1.5 px-2.5"
+                      title="Tipărește Fișa individuală de echipare conform Ordinului M.87/2009"
+                    >
+                      <Printer className="w-3.5 h-3.5" /> M.87/2009
                     </button>
                     {canManageStock && (
                       <>
@@ -1713,6 +1801,41 @@ export const PersonsPage: React.FC<PersonsPageProps> = ({
                   onChange={(e) => setPersonForm({ ...personForm, notes: e.target.value })}
                   className="input-field text-xs"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/70 dark:border-night-border">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Situație prezență (Fi.-12 art. 32)</label>
+                  <select
+                    value={personForm.mission_status}
+                    onChange={(e) =>
+                      setPersonForm({
+                        ...personForm,
+                        mission_status: e.target.value as
+                          | 'prezent'
+                          | 'misiune_externa'
+                          | 'detasat'
+                          | 'concediu_lung',
+                      })
+                    }
+                    className="input-field text-xs"
+                  >
+                    <option value="prezent">Prezent în unitate</option>
+                    <option value="misiune_externa">Misiune externă (&gt; 60 zile)</option>
+                    <option value="detasat">Detașat la altă unitate</option>
+                    <option value="concediu_lung">Concediu medical / studii prelungit</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Detalii misiune / OZU</label>
+                  <input
+                    type="text"
+                    value={personForm.mission_details}
+                    onChange={(e) => setPersonForm({ ...personForm, mission_details: e.target.value })}
+                    placeholder="ex. Misiune NATO 180 zile, OZU 112"
+                    className="input-field text-xs"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
