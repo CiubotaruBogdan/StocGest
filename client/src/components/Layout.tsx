@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   History,
   ShieldCheck,
+  Scale,
   LogOut,
   Menu,
   X,
@@ -85,6 +86,13 @@ export const Layout: React.FC<LayoutProps> = ({
       visible: canManageStock,
     },
     {
+      id: 'compliance',
+      label: 'Conformitate MApN',
+      icon: <Scale className="w-4 h-4" strokeWidth={1.75} />,
+      accent: 'bg-sky-100/90 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+      visible: true,
+    },
+    {
       id: 'products',
       label: 'Catalog produse',
       icon: <Package className="w-4 h-4" strokeWidth={1.75} />,
@@ -149,7 +157,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            Gestiune stocuri v1.4.0
+            Gestiune stocuri v1.5.0
           </div>
         </div>
       </div>

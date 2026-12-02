@@ -23,6 +23,7 @@ import { BarcodeGeneratorPage } from './pages/BarcodeGeneratorPage';
 import { GlobalOptionsPage } from './pages/GlobalOptionsPage';
 import { MovementsPage } from './pages/MovementsPage';
 import { AdminPage } from './pages/AdminPage';
+import { CompliancePage } from './pages/CompliancePage';
 
 const MainApp: React.FC = () => {
   const { user, loading, setupCompleted, settings, refreshSession, refreshSetupStatus } = useAuth();
@@ -91,7 +92,12 @@ const MainApp: React.FC = () => {
       setScanState({ status: 'loading', code, source });
 
       try {
-        const res = await apiFetch<{ found: boolean; product: Product; scanned_at: string }>(
+        const res = await apiFetch<{
+          found: boolean;
+          product: Product;
+          serial_unit?: ProductSerialUnit | null;
+          scanned_at: string;
+        }>(
           `/api/products/scan/${encodeURIComponent(code)}?source=${source}`
         );
         if (soundEnabled) playSuccess();
@@ -101,6 +107,7 @@ const MainApp: React.FC = () => {
           source,
           scannedAt: res.scanned_at,
           product: res.product,
+          serialUnit: res.serial_unit || null,
         });
       } catch (err: unknown) {
         if (soundEnabled) playError();
@@ -301,6 +308,14 @@ const MainApp: React.FC = () => {
         />
       )}
 
+      {activePage === 'compliance' && (
+        <CompliancePage
+          warehouses={warehouses}
+          products={products}
+          onRefreshCore={loadCoreData}
+        />
+      )}
+
       {activePage === 'products' && (
         <ProductsPage
           products={products}
@@ -391,3 +406,4 @@ export default function App() {
     </ThemeProvider>
   );
 }
+import { ProductSerialUnit } from './types';

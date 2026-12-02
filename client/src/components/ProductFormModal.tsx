@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Wand2, Plus, Trash2, Sparkles, SlidersHorizontal, Warehouse as WarehouseIcon } from 'lucide-react';
+import { X, Wand2, Plus, Trash2, Sparkles, SlidersHorizontal, Warehouse as WarehouseIcon, Scale } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { BarcodeFormat, GlobalOption, Product, ProductCustomOption, Warehouse } from '../types';
 import { BarcodeDisplay } from './BarcodeDisplay';
@@ -43,6 +43,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [unit, setUnit] = useState(product?.unit || 'buc');
   const [unitPrice, setUnitPrice] = useState(String(product?.unit_price ?? 0));
   const [description, setDescription] = useState(product?.description || '');
+
+  // Clasificare MApN (v1.5.0)
+  const [natoClass, setNatoClass] = useState<string>(product?.nato_class || 'CLASA_II');
+  const [accountingCategory, setAccountingCategory] = useState<string>(product?.accounting_category || 'obiect_inventar');
+  const [regime, setRegime] = useState<string>(product?.regime || 'serviciu');
+  const [qualityStatus, setQualityStatus] = useState<string>(product?.quality_status || 'nou');
+  const [isSerialized, setIsSerialized] = useState<boolean>(Boolean(product?.is_serialized));
+  const [normLifespanMonths, setNormLifespanMonths] = useState<string>(String(product?.norm_lifespan_months ?? 0));
+  const [requiredQty, setRequiredQty] = useState<string>(String(product?.required_qty ?? 0));
+  const [expiryDate, setExpiryDate] = useState<string>(product?.expiry_date || '');
+  const [metrologyDueDate, setMetrologyDueDate] = useState<string>(product?.metrology_due_date || '');
 
   // Global option values initialized from product or option defaults
   const [globalValues, setGlobalValues] = useState<Record<string, string>>(() => {
@@ -139,6 +150,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       unit: unit.trim() || 'buc',
       unit_price: Math.max(0, Number(unitPrice) || 0),
       description: description.trim(),
+      nato_class: natoClass,
+      accounting_category: accountingCategory,
+      regime,
+      quality_status: qualityStatus,
+      is_serialized: isSerialized,
+      norm_lifespan_months: Math.max(0, Math.round(Number(normLifespanMonths) || 0)),
+      required_qty: Math.max(0, Number(requiredQty) || 0),
+      expiry_date: expiryDate,
+      metrology_due_date: metrologyDueDate,
       global_option_values: globalValues,
       custom_options: cleanedCustom,
     };
@@ -304,6 +324,110 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   placeholder="Detalii suplimentare despre produs..."
                   className="input-field"
                 />
+              </div>
+            </div>
+          </div>
+
+          {/* 1b. Clasificare MApN / NATO și parametri normativi */}
+          <div className="space-y-3 pt-4 border-t border-slate-200/70 dark:border-night-border">
+            <div className="flex items-center gap-2">
+              <span className="p-1.5 rounded-lg bg-sky-100/80 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">
+                <Scale className="w-3.5 h-3.5" />
+              </span>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Clasificare MApN și parametri normativi (Fi.-12 / M.87/2009)
+              </h4>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Clasă materiale NATO / MApN</label>
+                <select value={natoClass} onChange={(e) => setNatoClass(e.target.value)} className="input-field text-xs">
+                  <option value="CLASA_I">Clasa I (Apă, rații hrană)</option>
+                  <option value="CLASA_II">Clasa a II-a (Echipament, CIS, tehnică)</option>
+                  <option value="CLASA_III">Clasa a III-a (Carburanți, lubrifianți)</option>
+                  <option value="CLASA_III_A">Clasa a III-a A (Aviație)</option>
+                  <option value="CLASA_IV">Clasa a IV-a (Construcții, cazarmare)</option>
+                  <option value="CLASA_V">Clasa a V-a (Muniții, explozivi)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Categorie evidență contabilă</label>
+                <select value={accountingCategory} onChange={(e) => setAccountingCategory(e.target.value)} className="input-field text-xs">
+                  <option value="mijloc_fix">Mijloc fix</option>
+                  <option value="obiect_inventar">Obiect de inventar</option>
+                  <option value="consumabil">Material consumabil</option>
+                  <option value="stoc_rezerva">Stoc rezervă operativă</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Regim gestiune (31.12)</label>
+                <select value={regime} onChange={(e) => setRegime(e.target.value)} className="input-field text-xs">
+                  <option value="serviciu">La serviciu / uz curent</option>
+                  <option value="stoc">La stoc (rezervă / intangibil)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Stare tehnică implicită</label>
+                <select value={qualityStatus} onChange={(e) => setQualityStatus(e.target.value)} className="input-field text-xs">
+                  <option value="nou">Nou</option>
+                  <option value="in_folosinta">În folosință</option>
+                  <option value="necesita_reparatii">Cu nevoi de reparații</option>
+                  <option value="propus_declasare">Propus declasare / casare</option>
+                  <option value="custodie">În custodie</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Durată normată M.87/2009 (luni)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={normLifespanMonths}
+                  onChange={(e) => setNormLifespanMonths(e.target.value)}
+                  placeholder="ex. 36"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Necesar tabel înzestrare (31.12)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={requiredQty}
+                  onChange={(e) => setRequiredQty(e.target.value)}
+                  placeholder="0"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Dată expirare / termen valabilitate</label>
+                <input
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                  className="input-field text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1.5">Scadență verificare metrologică</label>
+                <input
+                  type="date"
+                  value={metrologyDueDate}
+                  onChange={(e) => setMetrologyDueDate(e.target.value)}
+                  className="input-field text-xs"
+                />
+              </div>
+              <div className="flex items-end">
+                <label className="flex items-center gap-2 py-2 px-3 rounded-xl border border-slate-200 dark:border-night-border bg-slate-50/50 dark:bg-night-surface cursor-pointer w-full">
+                  <input
+                    type="checkbox"
+                    checked={isSerialized}
+                    onChange={(e) => setIsSerialized(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span className="text-xs font-medium">Evidență pe serii individuale</span>
+                </label>
               </div>
             </div>
           </div>

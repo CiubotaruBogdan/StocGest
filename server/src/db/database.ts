@@ -287,6 +287,151 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_verifier_warehouse_user ON verifier_warehouse_scopes(user_id);
     CREATE INDEX IF NOT EXISTS idx_warehouse_audits_wh ON warehouse_audits(warehouse_id, started_at DESC);
     CREATE INDEX IF NOT EXISTS idx_warehouse_audit_items_audit ON warehouse_audit_items(audit_id);
+
+    CREATE TABLE IF NOT EXISTS product_serial_units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      serial_number TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      inventory_number TEXT NOT NULL DEFAULT '',
+      unit_barcode TEXT UNIQUE COLLATE NOCASE,
+      warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      person_id INTEGER REFERENCES persons(id) ON DELETE SET NULL,
+      quality_status TEXT NOT NULL DEFAULT 'nou' CHECK (quality_status IN ('nou', 'in_folosinta', 'necesita_reparatii', 'propus_declasare', 'casat', 'custodie')),
+      regime TEXT NOT NULL DEFAULT 'serviciu' CHECK (regime IN ('serviciu', 'stoc')),
+      put_in_use_date TEXT NOT NULL DEFAULT '',
+      metrology_due_date TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS official_inventories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ozu_number TEXT NOT NULL,
+      ozu_date TEXT NOT NULL,
+      title TEXT NOT NULL,
+      inventory_type TEXT NOT NULL DEFAULT 'anuala' CHECK (inventory_type IN ('anuala', 'predare_primire', 'inopinata', 'reorganizare')),
+      warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      period_start TEXT NOT NULL,
+      period_end TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'planificata' CHECK (status IN ('planificata', 'declaratie_luata', 'in_desfasurare', 'finalizata', 'aprobata')),
+      freeze_movements INTEGER NOT NULL DEFAULT 1,
+      manager_declaration_json TEXT NOT NULL DEFAULT '{}',
+      manager_declaration_at TEXT,
+      pv_number TEXT NOT NULL DEFAULT '',
+      findings_summary TEXT NOT NULL DEFAULT '',
+      approved_by_name TEXT NOT NULL DEFAULT '',
+      approved_at TEXT,
+      accounting_deadline TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS official_inventory_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      inventory_id INTEGER NOT NULL REFERENCES official_inventories(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      full_name TEXT NOT NULL,
+      rank_title TEXT NOT NULL DEFAULT '',
+      member_role TEXT NOT NULL DEFAULT 'membru' CHECK (member_role IN ('presedinte', 'membru', 'specialist_tehnic'))
+    );
+
+    CREATE TABLE IF NOT EXISTS warehouse_handovers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      warehouse_id INTEGER NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+      ozu_number TEXT NOT NULL,
+      ozu_date TEXT NOT NULL,
+      order_ref TEXT NOT NULL DEFAULT '',
+      handover_type TEXT NOT NULL DEFAULT 'predare_primire' CHECK (handover_type IN ('predare_primire', 'suplinire_temporara')),
+      from_manager_name TEXT NOT NULL,
+      from_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      to_manager_name TEXT NOT NULL,
+      to_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      delegate_name TEXT NOT NULL DEFAULT '',
+      start_date TEXT NOT NULL,
+      deadline_date TEXT NOT NULL,
+      inventory_id INTEGER REFERENCES official_inventories(id) ON DELETE SET NULL,
+      seals_applied INTEGER NOT NULL DEFAULT 1,
+      discrepancies_notes TEXT NOT NULL DEFAULT '',
+      pv_number TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'in_derulare' CHECK (status IN ('in_derulare', 'semnat', 'aprobat')),
+      approved_by_name TEXT NOT NULL DEFAULT '',
+      approved_at TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS manager_guarantees (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      full_name TEXT NOT NULL,
+      role_category TEXT NOT NULL DEFAULT 'anexa_1_gestionar' CHECK (role_category IN ('anexa_1_gestionar', 'anexa_2_negestionar')),
+      function_title TEXT NOT NULL,
+      warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      contract_no TEXT NOT NULL DEFAULT '',
+      contract_date TEXT NOT NULL DEFAULT '',
+      base_salary_net REAL NOT NULL DEFAULT 0,
+      guarantee_multiplier REAL NOT NULL DEFAULT 1,
+      required_amount REAL NOT NULL DEFAULT 0,
+      retained_amount REAL NOT NULL DEFAULT 0,
+      bank_name TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'in_constituire' CHECK (status IN ('in_constituire', 'constituita', 'restituita', 'executata')),
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS disposal_proposals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      proposal_no TEXT NOT NULL,
+      proposal_type TEXT NOT NULL DEFAULT 'declasare' CHECK (proposal_type IN ('scoatere_functiune', 'declasare', 'casare')),
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      serial_unit_id INTEGER REFERENCES product_serial_units(id) ON DELETE SET NULL,
+      warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      quantity REAL NOT NULL DEFAULT 1,
+      unit_price REAL NOT NULL DEFAULT 0,
+      reason TEXT NOT NULL,
+      inventory_id INTEGER REFERENCES official_inventories(id) ON DELETE SET NULL,
+      inventory_approved_date TEXT NOT NULL DEFAULT '',
+      proposal_deadline TEXT NOT NULL DEFAULT '',
+      approval_level TEXT NOT NULL DEFAULT 'comandant_um' CHECK (approval_level IN ('comandant_um', 'ordonator_secundar', 'ordonator_principal')),
+      legal_opinion_no TEXT NOT NULL DEFAULT '',
+      cfp_visa_no TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'propus' CHECK (status IN ('propus', 'avizat_cfp_juridic', 'aprobat', 'casat', 'respins')),
+      approved_date TEXT NOT NULL DEFAULT '',
+      scrapping_deadline TEXT NOT NULL DEFAULT '',
+      scrapped_at TEXT NOT NULL DEFAULT '',
+      recovered_materials TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS damage_cases (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      case_no TEXT NOT NULL,
+      inventory_id INTEGER REFERENCES official_inventories(id) ON DELETE SET NULL,
+      warehouse_id INTEGER REFERENCES warehouses(id) ON DELETE SET NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      serial_unit_id INTEGER REFERENCES product_serial_units(id) ON DELETE SET NULL,
+      discrepancy_type TEXT NOT NULL DEFAULT 'minus' CHECK (discrepancy_type IN ('minus', 'degradare', 'uzura_prematura', 'plus')),
+      quantity REAL NOT NULL DEFAULT 1,
+      accounting_value REAL NOT NULL DEFAULT 0,
+      replacement_value REAL NOT NULL DEFAULT 0,
+      responsible_name TEXT NOT NULL DEFAULT '',
+      manager_explanation TEXT NOT NULL DEFAULT '',
+      commission_notes TEXT NOT NULL DEFAULT '',
+      payment_commitment_no TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'constatat' CHECK (status IN ('constatat', 'cercetare_administrativa', 'angajament_plata', 'decizie_imputare', 'solutionat')),
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_serial_units_product ON product_serial_units(product_id);
+    CREATE INDEX IF NOT EXISTS idx_serial_units_barcode ON product_serial_units(unit_barcode);
+    CREATE INDEX IF NOT EXISTS idx_official_inventories_wh ON official_inventories(warehouse_id);
+    CREATE INDEX IF NOT EXISTS idx_handovers_wh ON warehouse_handovers(warehouse_id);
+    CREATE INDEX IF NOT EXISTS idx_disposals_product ON disposal_proposals(product_id);
+    CREATE INDEX IF NOT EXISTS idx_damages_wh ON damage_cases(warehouse_id);
   `);
 
   // Safe migration for existing SQLite databases created before v1.2.0 (adds 'verificator' to users CHECK constraint)
@@ -370,6 +515,29 @@ export function initDatabase(): void {
   ensureColumn('users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('users', 'building_id', 'INTEGER REFERENCES buildings(id) ON DELETE SET NULL');
   ensureColumn('users', 'warehouse_type_id', 'INTEGER REFERENCES warehouse_types(id) ON DELETE SET NULL');
+
+  // Safe v1.5.0 column migrations for MApN compliance
+  ensureColumn('warehouses', 'manager_user_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  ensureColumn('warehouses', 'regime', "TEXT NOT NULL DEFAULT 'serviciu'");
+  ensureColumn('warehouses', 'inventory_frequency', "TEXT NOT NULL DEFAULT 'anual'");
+  ensureColumn('warehouses', 'inventory_frozen', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('warehouses', 'last_inventory_date', "TEXT NOT NULL DEFAULT ''");
+
+  ensureColumn('products', 'nato_class', "TEXT NOT NULL DEFAULT 'CLASA_II'");
+  ensureColumn('products', 'accounting_category', "TEXT NOT NULL DEFAULT 'obiect_inventar'");
+  ensureColumn('products', 'regime', "TEXT NOT NULL DEFAULT 'serviciu'");
+  ensureColumn('products', 'quality_status', "TEXT NOT NULL DEFAULT 'nou'");
+  ensureColumn('products', 'is_serialized', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('products', 'norm_lifespan_months', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('products', 'required_qty', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('products', 'expiry_date', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('products', 'metrology_due_date', "TEXT NOT NULL DEFAULT ''");
+
+  ensureColumn('stock_movements', 'doc_type', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('stock_movements', 'during_inventory', 'INTEGER NOT NULL DEFAULT 0');
+
+  ensureColumn('persons', 'mission_status', "TEXT NOT NULL DEFAULT 'prezent'");
+  ensureColumn('persons', 'mission_details', "TEXT NOT NULL DEFAULT ''");
 
   // If an existing database already has an approved admin, default setup_completed to 'true'; otherwise create initial admin/admin with mandatory password change and trigger installer
   const existingAdmin = db

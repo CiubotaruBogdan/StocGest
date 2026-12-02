@@ -17,7 +17,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { Product, ScanLog, Warehouse } from '../types';
+import { Product, ProductSerialUnit, ScanLog, Warehouse } from '../types';
 import { BarcodeDisplay } from '../components/BarcodeDisplay';
 import { useAuth } from '../context/AuthContext';
 
@@ -27,6 +27,7 @@ export interface ScanResultState {
   source?: string;
   scannedAt?: string;
   product?: Product;
+  serialUnit?: ProductSerialUnit | null;
   errorMessage?: string;
 }
 
@@ -203,6 +204,13 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => onTriggerScan('SER-UM01482-001', 'hid')}
+            className="px-2.5 py-1 rounded-full bg-sky-100/80 hover:bg-sky-200/80 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 font-mono transition"
+          >
+            SER-UM01482-001 (Serie)
+          </button>
+          <button
+            type="button"
             onClick={() => onTriggerScan('COD-NEINREGISTRAT-999', 'hid')}
             className="px-2.5 py-1 rounded-full bg-rose-100/80 hover:bg-rose-200/80 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-mono transition"
           >
@@ -306,6 +314,46 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   compact
                 />
               </div>
+
+              {scanState.serialUnit && (
+                <div className="p-4 rounded-xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/70 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="badge-sky font-semibold">Exemplar individual pe serie (Fi.-12 art. 59)</span>
+                    <span className="font-mono text-xs text-sky-800 dark:text-sky-200">
+                      S/N: {scanState.serialUnit.serial_number}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Nr. inventar</span>
+                      <span className="font-mono font-medium">{scanState.serialUnit.inventory_number || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Stare tehnică</span>
+                      <span className="font-medium">
+                        {({
+                          nou: 'Nou / Neatins',
+                          in_folosinta: 'În folosință',
+                          necesita_reparatii: 'Necesită reparații',
+                          propus_declasare: 'Propus declasare',
+                          declasat: 'Declasat',
+                          casat: 'Casat',
+                        } as Record<string, string>)[scanState.serialUnit.quality_status] || scanState.serialUnit.quality_status}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Deținător / Gestiune</span>
+                      <span className="font-medium">
+                        {scanState.serialUnit.person_name || scanState.serialUnit.warehouse_name || 'N/A'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Scadență metrologie</span>
+                      <span className="font-mono font-medium">{scanState.serialUnit.metrology_due_date || 'N/A'}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Quick metrics & actions */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">

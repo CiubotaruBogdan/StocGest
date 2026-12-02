@@ -145,7 +145,7 @@ export async function dispatchAccountWelcomeEmail(params: {
   const body = [
     `Bună ziua, ${params.fullName},`,
     '',
-    `A fost creat contul dumneavoastră pe platforma on-premises StocGest (${params.institutionName}).`,
+    `A fost creat contul dumneavoastră pe platforma StocGest (${params.institutionName}).`,
     '',
     `Rol atribuit: ${params.roleLabel}`,
     `Utilizator: ${params.username}`,
@@ -153,7 +153,7 @@ export async function dispatchAccountWelcomeEmail(params: {
     '',
     'La prima autentificare vi se va solicita schimbarea parolei cu o parolă personală puternică (minim 12 caractere).',
     '',
-    'Mesaj generat automat de StocGest On-Premises.',
+    'Mesaj generat automat de StocGest.',
   ].join('\n');
 
   // Persist audit copy in local on-premises outbox folder

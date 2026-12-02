@@ -63,6 +63,11 @@ export interface Warehouse {
   warehouse_type_color?: PastelColor | null;
   room_location?: string;
   manager_name: string;
+  manager_user_id?: number | null;
+  regime?: 'serviciu' | 'stoc';
+  inventory_frequency?: 'lunar' | 'trimestrial' | 'semestrial' | 'anual' | 'bienal';
+  inventory_frozen?: number | boolean;
+  last_inventory_date?: string;
   description: string;
   is_active: number | boolean;
   product_count?: number;
@@ -125,6 +130,16 @@ export interface Product {
   unit_price: number;
   currency: string;
   is_active: boolean;
+  nato_class?: 'CLASA_I' | 'CLASA_II' | 'CLASA_III' | 'CLASA_III_A' | 'CLASA_IV' | 'CLASA_V';
+  accounting_category?: 'mijloc_fix' | 'obiect_inventar' | 'consumabil' | 'stoc_rezerva';
+  regime?: 'serviciu' | 'stoc';
+  quality_status?: 'nou' | 'in_folosinta' | 'necesita_reparatii' | 'propus_declasare' | 'casat' | 'custodie';
+  is_serialized?: boolean;
+  serial_count?: number;
+  norm_lifespan_months?: number;
+  required_qty?: number;
+  expiry_date?: string;
+  metrology_due_date?: string;
   total_quantity: number;
   total_value: number;
   has_low_stock: boolean;
@@ -154,6 +169,8 @@ export interface StockMovement {
   new_quantity?: number | null;
   unit_price: number;
   document_no: string;
+  doc_type?: string;
+  during_inventory?: number | boolean;
   notes: string;
   user_name?: string | null;
   created_at: string;
@@ -181,6 +198,8 @@ export interface Person {
   phone: string;
   email: string;
   notes: string;
+  mission_status?: 'prezent' | 'misiune_externa' | 'detasat' | 'concediu_lung';
+  mission_details?: string;
   is_active: number | boolean;
   active_assignments_count?: number;
   active_units?: number;
@@ -323,6 +342,234 @@ export interface VerifierAssignmentUser {
   person_ids: number[];
 }
 
+export interface ProductSerialUnit {
+  id: number;
+  product_id: number;
+  product_name?: string;
+  product_barcode?: string;
+  nato_class?: string;
+  accounting_category?: string;
+  unit_price?: number;
+  serial_number: string;
+  inventory_number: string;
+  unit_barcode: string | null;
+  warehouse_id: number | null;
+  warehouse_code?: string | null;
+  warehouse_name?: string | null;
+  person_id: number | null;
+  person_name?: string | null;
+  person_department?: string | null;
+  quality_status: 'nou' | 'in_folosinta' | 'necesita_reparatii' | 'propus_declasare' | 'casat' | 'custodie';
+  regime: 'serviciu' | 'stoc';
+  put_in_use_date: string;
+  metrology_due_date: string;
+  notes: string;
+  created_at?: string;
+}
+
+export interface OfficialInventoryMember {
+  id: number;
+  inventory_id: number;
+  user_id: number | null;
+  full_name: string;
+  rank_title: string;
+  member_role: 'presedinte' | 'membru' | 'specialist_tehnic';
+}
+
+export interface OfficialInventory {
+  id: number;
+  ozu_number: string;
+  ozu_date: string;
+  title: string;
+  inventory_type: 'anuala' | 'predare_primire' | 'inopinata' | 'reorganizare';
+  warehouse_id: number | null;
+  warehouse_code?: string | null;
+  warehouse_name?: string | null;
+  warehouse_manager?: string | null;
+  period_start: string;
+  period_end: string;
+  status: 'planificata' | 'declaratie_luata' | 'in_desfasurare' | 'finalizata' | 'aprobata';
+  freeze_movements: boolean;
+  manager_declaration: Record<string, string>;
+  manager_declaration_at: string | null;
+  pv_number: string;
+  findings_summary: string;
+  approved_by_name: string;
+  approved_at: string | null;
+  accounting_deadline: string | null;
+  members: OfficialInventoryMember[];
+  last_in_doc: { document_no: string; created_at: string } | null;
+  last_out_doc: { document_no: string; created_at: string } | null;
+}
+
+export interface WarehouseHandover {
+  id: number;
+  warehouse_id: number;
+  warehouse_code?: string;
+  warehouse_name?: string;
+  ozu_number: string;
+  ozu_date: string;
+  order_ref: string;
+  handover_type: 'predare_primire' | 'suplinire_temporara';
+  from_manager_name: string;
+  to_manager_name: string;
+  delegate_name: string;
+  start_date: string;
+  deadline_date: string;
+  days_left?: number;
+  inventory_id: number | null;
+  inventory_ozu?: string | null;
+  inventory_status?: string | null;
+  seals_applied: boolean;
+  discrepancies_notes: string;
+  pv_number: string;
+  status: 'in_derulare' | 'semnat' | 'aprobat';
+  approved_by_name: string;
+  approved_at: string | null;
+}
+
+export interface ManagerGuarantee {
+  id: number;
+  user_id: number | null;
+  full_name: string;
+  role_category: 'anexa_1_gestionar' | 'anexa_2_negestionar';
+  function_title: string;
+  warehouse_id: number | null;
+  warehouse_code?: string | null;
+  warehouse_name?: string | null;
+  contract_no: string;
+  contract_date: string;
+  base_salary_net: number;
+  guarantee_multiplier: number;
+  required_amount: number;
+  retained_amount: number;
+  bank_name: string;
+  status: 'in_constituire' | 'constituita' | 'restituita' | 'executata';
+  notes: string;
+}
+
+export interface DisposalProposal {
+  id: number;
+  proposal_no: string;
+  proposal_type: 'scoatere_functiune' | 'declasare' | 'casare';
+  product_id: number;
+  product_name?: string;
+  product_barcode?: string;
+  product_unit?: string;
+  accounting_category?: string;
+  serial_unit_id: number | null;
+  serial_number?: string | null;
+  warehouse_id: number | null;
+  warehouse_code?: string | null;
+  warehouse_name?: string | null;
+  quantity: number;
+  unit_price: number;
+  reason: string;
+  inventory_id: number | null;
+  inventory_approved_date: string;
+  proposal_deadline: string;
+  proposal_days_left?: number | null;
+  approval_level: 'comandant_um' | 'ordonator_secundar' | 'ordonator_principal';
+  legal_opinion_no: string;
+  cfp_visa_no: string;
+  status: 'propus' | 'avizat_cfp_juridic' | 'aprobat' | 'casat' | 'respins';
+  approved_date: string;
+  scrapping_deadline: string;
+  scrapping_days_left?: number | null;
+  scrapped_at: string;
+  recovered_materials: string;
+}
+
+export interface DamageCase {
+  id: number;
+  case_no: string;
+  inventory_id: number | null;
+  warehouse_id: number | null;
+  warehouse_code?: string | null;
+  warehouse_name?: string | null;
+  product_id: number | null;
+  product_name?: string | null;
+  product_barcode?: string | null;
+  serial_unit_id: number | null;
+  serial_number?: string | null;
+  discrepancy_type: 'minus' | 'degradare' | 'uzura_prematura' | 'plus';
+  quantity: number;
+  accounting_value: number;
+  replacement_value: number;
+  responsible_name: string;
+  manager_explanation: string;
+  commission_notes: string;
+  payment_commitment_no: string;
+  status: 'constatat' | 'cercetare_administrativa' | 'angajament_plata' | 'decizie_imputare' | 'solutionat';
+  created_at: string;
+}
+
+export interface ComplianceAlertsResponse {
+  today: string;
+  summary: {
+    total_serials: number;
+    open_inventories: number;
+    active_handovers: number;
+    pending_disposals: number;
+    open_damages: number;
+    active_guarantees: number;
+    expiring_count: number;
+    metrology_count: number;
+    slow_moving_count: number;
+    lifespan_count: number;
+  };
+  calendar: Array<{
+    id: number;
+    code: string;
+    name: string;
+    manager_name: string;
+    regime: string;
+    inventory_frequency: string;
+    inventory_frozen: boolean;
+    last_inventory_date: string;
+    active_products: number;
+    period_label: string;
+    next_due_date: string;
+    ozu_recommended_by: string;
+    days_left: number;
+    status: 'overdue' | 'ozu_required' | 'upcoming' | 'ok';
+  }>;
+  expiring_products: Array<{
+    id: number;
+    barcode: string;
+    name: string;
+    nato_class: string;
+    expiry_date: string;
+    total_qty: number;
+  }>;
+  metrology_alerts: Array<{
+    source: string;
+    id: number;
+    code: string;
+    name: string;
+    metrology_due_date: string;
+  }>;
+  slow_moving: Array<{
+    id: number;
+    barcode: string;
+    name: string;
+    nato_class: string;
+    total_qty: number;
+    last_movement_at: string;
+  }>;
+  lifespan_alerts: Array<{
+    assignment_id: number;
+    person_name: string;
+    product_name: string;
+    norm_lifespan_months: number;
+    assigned_at: string;
+    inventory_number: string;
+    norm_end_date: string;
+  }>;
+  active_handovers: WarehouseHandover[];
+  pending_disposals: Array<DisposalProposal & { active_deadline: string; days_left: number | null }>;
+}
+
 export type AppPage =
   | 'dashboard'
   | 'scanner'
@@ -330,6 +577,7 @@ export type AppPage =
   | 'warehouses'
   | 'persons'
   | 'verifications'
+  | 'compliance'
   | 'barcodes'
   | 'options'
   | 'movements'

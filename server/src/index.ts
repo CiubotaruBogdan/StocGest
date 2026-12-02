@@ -17,6 +17,7 @@ import settingsRoutes from './routes/settings';
 import personsRoutes from './routes/persons';
 import verificationsRoutes from './routes/verifications';
 import setupRoutes from './routes/setup';
+import complianceRoutes from './routes/compliance';
 
 // Initialize SQLite schema & seed institutional defaults
 initDatabase();
@@ -40,8 +41,8 @@ app.use(cookieParser());
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
-    service: 'stocgest-onprem',
-    version: '1.4.0',
+    service: 'stocgest',
+    version: '1.5.0',
     timestamp: new Date().toISOString(),
   });
 });
@@ -57,6 +58,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/persons', personsRoutes);
 app.use('/api/verifications', verificationsRoutes);
+app.use('/api/compliance', complianceRoutes);
 
 // Serve built React SPA for complete single-port on-premises deployment
 if (fs.existsSync(config.clientDistDir)) {
@@ -83,7 +85,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(config.port, config.host, () => {
   console.log('==============================================================');
-  console.log('  StocGest On-Premises v1.4.0 | Sistem Gestiune Stocuri');
+  console.log('  StocGest v1.5.0 | Sistem gestiune stocuri (conformitate MApN)');
   console.log(`  URL local:   http://localhost:${config.port}`);
   console.log(`  Ascultă pe:  ${config.host}:${config.port}`);
   console.log(`  Bază date:   ${config.dbPath}`);

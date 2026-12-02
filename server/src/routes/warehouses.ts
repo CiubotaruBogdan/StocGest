@@ -13,6 +13,9 @@ const warehouseSchema = z.object({
   warehouse_type_id: z.number().int().positive().nullable().optional(),
   room_location: z.string().trim().max(160).optional().default(''),
   manager_name: z.string().trim().max(120).optional().default(''),
+  manager_user_id: z.number().int().positive().nullable().optional(),
+  regime: z.enum(['serviciu', 'stoc']).optional().default('serviciu'),
+  inventory_frequency: z.enum(['lunar', 'trimestrial', 'semestrial', 'anual', 'bienal']).optional().default('anual'),
   description: z.string().trim().max(500).optional().default(''),
   is_active: z.boolean().optional().default(true),
 });
@@ -139,12 +142,19 @@ router.post(
     }
 
     const { code, name, location, manager_name, description, is_active } = parsed.data;
-    const { building_id = null, warehouse_type_id = null, room_location = '' } = parsed.data;
+    const {
+      building_id = null,
+      warehouse_type_id = null,
+      room_location = '',
+      manager_user_id = null,
+      regime = 'serviciu',
+      inventory_frequency = 'anual',
+    } = parsed.data;
     try {
       const info = db
         .prepare(
-          `INSERT INTO warehouses (code, name, location, building_id, warehouse_type_id, room_location, manager_name, description, is_active)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO warehouses (code, name, location, building_id, warehouse_type_id, room_location, manager_name, manager_user_id, regime, inventory_frequency, description, is_active)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           code.toUpperCase(),
@@ -154,6 +164,9 @@ router.post(
           warehouse_type_id,
           room_location,
           manager_name,
+          manager_user_id,
+          regime,
+          inventory_frequency,
           description,
           is_active ? 1 : 0
         );
@@ -197,6 +210,9 @@ router.put(
       warehouse_type_id: number | null;
       room_location: string;
       manager_name: string;
+      manager_user_id: number | null;
+      regime: string;
+      inventory_frequency: string;
       description: string;
       is_active: number;
     };
@@ -205,7 +221,7 @@ router.put(
     try {
       db.prepare(
         `UPDATE warehouses
-         SET code = ?, name = ?, location = ?, building_id = ?, warehouse_type_id = ?, room_location = ?, manager_name = ?, description = ?, is_active = ?, updated_at = datetime('now')
+         SET code = ?, name = ?, location = ?, building_id = ?, warehouse_type_id = ?, room_location = ?, manager_name = ?, manager_user_id = ?, regime = ?, inventory_frequency = ?, description = ?, is_active = ?, updated_at = datetime('now')
          WHERE id = ?`
       ).run(
         d.code ? d.code.toUpperCase() : curr.code,
@@ -215,6 +231,9 @@ router.put(
         d.warehouse_type_id !== undefined ? d.warehouse_type_id : curr.warehouse_type_id,
         d.room_location ?? curr.room_location,
         d.manager_name ?? curr.manager_name,
+        d.manager_user_id !== undefined ? d.manager_user_id : curr.manager_user_id,
+        d.regime ?? curr.regime ?? 'serviciu',
+        d.inventory_frequency ?? curr.inventory_frequency ?? 'anual',
         d.description ?? curr.description,
         d.is_active !== undefined ? (d.is_active ? 1 : 0) : curr.is_active,
         id

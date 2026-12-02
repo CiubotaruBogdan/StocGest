@@ -39,11 +39,15 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
   const [minQuantity, setMinQuantity] = useState(
     String(product.stocks.find((s) => s.warehouse_id === firstWh)?.min_quantity ?? 0)
   );
+  const [duringInventory, setDuringInventory] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const currentLevel = product.stocks.find((s) => s.warehouse_id === warehouseId);
   const currentQty = currentLevel?.quantity ?? 0;
+  const selectedWh = warehouses.find((w) => w.id === warehouseId);
+  const targetWh = opType === 'TRANSFER' ? warehouses.find((w) => w.id === toWarehouseId) : undefined;
+  const isAnyFrozen = Boolean(selectedWh?.inventory_frozen || targetWh?.inventory_frozen);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,6 +66,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             min_quantity: Number(minQuantity) || 0,
             shelf_location: shelfLocation,
             document_no: documentNo,
+            during_inventory: duringInventory,
             notes,
           }),
         });
@@ -73,6 +78,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             warehouse_id: warehouseId,
             quantity: qtyNum,
             document_no: documentNo,
+            during_inventory: duringInventory,
             notes,
           }),
         });
@@ -85,6 +91,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             to_warehouse_id: toWarehouseId,
             quantity: qtyNum,
             document_no: documentNo,
+            during_inventory: duringInventory,
             notes,
           }),
         });
@@ -98,6 +105,7 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
             min_quantity: Number(minQuantity) || 0,
             shelf_location: shelfLocation,
             document_no: documentNo,
+            during_inventory: duringInventory,
             notes,
           }),
         });
@@ -174,6 +182,23 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
           {error && (
             <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300">
               {error}
+            </div>
+          )}
+
+          {isAnyFrozen && (
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3.5 py-2.5 space-y-2 text-xs text-amber-800 dark:text-amber-200">
+              <p className="font-medium">
+                Gestiunea selectată este blocată în curs de inventariere oficială (Fi.-12 art. 23).
+              </p>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={duringInventory}
+                  onChange={(e) => setDuringInventory(e.target.checked)}
+                  className="rounded"
+                />
+                <span>Operațiune aprobată în timpul inventarierii (se marchează pe document)</span>
+              </label>
             </div>
           )}
 

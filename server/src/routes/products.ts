@@ -23,6 +23,15 @@ const productSchema = z.object({
   unit_price: z.number().min(0).default(0),
   currency: z.string().trim().max(10).default('RON'),
   is_active: z.boolean().optional().default(true),
+  nato_class: z.enum(['CLASA_I', 'CLASA_II', 'CLASA_III', 'CLASA_III_A', 'CLASA_IV', 'CLASA_V']).optional().default('CLASA_II'),
+  accounting_category: z.enum(['mijloc_fix', 'obiect_inventar', 'consumabil', 'stoc_rezerva']).optional().default('obiect_inventar'),
+  regime: z.enum(['serviciu', 'stoc']).optional().default('serviciu'),
+  quality_status: z.enum(['nou', 'in_folosinta', 'necesita_reparatii', 'propus_declasare', 'casat', 'custodie']).optional().default('nou'),
+  is_serialized: z.boolean().optional().default(false),
+  norm_lifespan_months: z.number().int().min(0).optional().default(0),
+  required_qty: z.number().min(0).optional().default(0),
+  expiry_date: z.string().trim().max(20).optional().default(''),
+  metrology_due_date: z.string().trim().max(20).optional().default(''),
   global_option_values: z.record(z.string(), z.string()).optional().default({}),
   custom_options: z
     .array(
@@ -108,9 +117,17 @@ export function enrichProduct(row: Record<string, unknown>) {
     globalMap[String(g.option_id)] = g.value;
   }
 
+  const serialCount = (
+    db
+      .prepare("SELECT COUNT(*) as c FROM product_serial_units WHERE product_id = ? AND quality_status != 'casat'")
+      .get(pid) as { c: number }
+  ).c;
+
   return {
     ...row,
     is_active: Boolean(row.is_active),
+    is_serialized: Boolean(row.is_serialized) || serialCount > 0,
+    serial_count: serialCount,
     unit_price: unitPrice,
     total_quantity: totalQuantity,
     total_value: totalQuantity * unitPrice,
@@ -157,7 +174,7 @@ router.get('/scan/:code', authenticate, (req: Request, res: Response) => {
   }
 
   // Primary exact lookup on barcode (case-insensitive), fallback to SKU
-  const row = db
+  let row = db
     .prepare(
       `SELECT * FROM products
        WHERE LOWER(barcode) = LOWER(?) OR (sku IS NOT NULL AND sku != '' AND LOWER(sku) = LOWER(?))
@@ -165,6 +182,31 @@ router.get('/scan/:code', authenticate, (req: Request, res: Response) => {
        LIMIT 1`
     )
     .get(rawCode, rawCode, rawCode) as Record<string, unknown> | undefined;
+
+  let serialUnit: Record<string, unknown> | null = null;
+
+  // Fallback lookup on individual serialized unit (unit_barcode, serial_number, inventory_number) - Fi.-12 art. 59
+  if (!row) {
+    const foundSerial = db
+      .prepare(
+        `SELECT su.*, w.code as warehouse_code, w.name as warehouse_name,
+                per.full_name as person_name, per.department as person_department
+         FROM product_serial_units su
+         LEFT JOIN warehouses w ON w.id = su.warehouse_id
+         LEFT JOIN persons per ON per.id = su.person_id
+         WHERE (su.unit_barcode IS NOT NULL AND su.unit_barcode != '' AND LOWER(su.unit_barcode) = LOWER(?))
+            OR LOWER(su.serial_number) = LOWER(?)
+            OR (su.inventory_number != '' AND LOWER(su.inventory_number) = LOWER(?))
+         LIMIT 1`
+      )
+      .get(rawCode, rawCode, rawCode) as Record<string, unknown> | undefined;
+    if (foundSerial) {
+      serialUnit = foundSerial;
+      row = db.prepare('SELECT * FROM products WHERE id = ?').get(foundSerial.product_id) as
+        | Record<string, unknown>
+        | undefined;
+    }
+  }
 
   if (!row) {
     db.prepare(
@@ -190,6 +232,7 @@ router.get('/scan/:code', authenticate, (req: Request, res: Response) => {
     code: rawCode,
     scanned_at: new Date().toISOString(),
     product: enriched,
+    serial_unit: serialUnit,
   });
 });
 
@@ -400,8 +443,12 @@ router.post(
       const createdId = db.transaction(() => {
         const info = db
           .prepare(
-            `INSERT INTO products (barcode, barcode_format, sku, name, description, unit, unit_price, currency, is_active, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO products (
+               barcode, barcode_format, sku, name, description, unit, unit_price, currency, is_active,
+               nato_class, accounting_category, regime, quality_status, is_serialized,
+               norm_lifespan_months, required_qty, expiry_date, metrology_due_date, created_by
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             d.barcode,
@@ -413,6 +460,15 @@ router.post(
             d.unit_price,
             d.currency,
             d.is_active ? 1 : 0,
+            d.nato_class,
+            d.accounting_category,
+            d.regime,
+            d.quality_status,
+            d.is_serialized ? 1 : 0,
+            d.norm_lifespan_months,
+            d.required_qty,
+            d.expiry_date,
+            d.metrology_due_date,
             req.user!.id
           );
 
@@ -517,7 +573,10 @@ router.put(
         db.prepare(
           `UPDATE products
            SET barcode = ?, barcode_format = ?, sku = ?, name = ?, description = ?, unit = ?,
-               unit_price = ?, currency = ?, is_active = ?, updated_at = datetime('now')
+               unit_price = ?, currency = ?, is_active = ?,
+               nato_class = ?, accounting_category = ?, regime = ?, quality_status = ?,
+               is_serialized = ?, norm_lifespan_months = ?, required_qty = ?,
+               expiry_date = ?, metrology_due_date = ?, updated_at = datetime('now')
            WHERE id = ?`
         ).run(
           nextBarcode,
@@ -529,6 +588,15 @@ router.put(
           d.unit_price ?? existing.unit_price,
           d.currency ?? existing.currency,
           d.is_active !== undefined ? (d.is_active ? 1 : 0) : existing.is_active,
+          d.nato_class ?? existing.nato_class ?? 'CLASA_II',
+          d.accounting_category ?? existing.accounting_category ?? 'obiect_inventar',
+          d.regime ?? existing.regime ?? 'serviciu',
+          d.quality_status ?? existing.quality_status ?? 'nou',
+          d.is_serialized !== undefined ? (d.is_serialized ? 1 : 0) : (existing.is_serialized ?? 0),
+          d.norm_lifespan_months ?? existing.norm_lifespan_months ?? 0,
+          d.required_qty ?? existing.required_qty ?? 0,
+          d.expiry_date ?? existing.expiry_date ?? '',
+          d.metrology_due_date ?? existing.metrology_due_date ?? '',
           id
         );
 

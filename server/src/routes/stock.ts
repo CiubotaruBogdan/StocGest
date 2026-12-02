@@ -14,6 +14,8 @@ const inSchema = z.object({
   min_quantity: z.number().min(0).optional(),
   shelf_location: z.string().trim().max(100).optional(),
   document_no: z.string().trim().max(80).optional().default(''),
+  doc_type: z.string().trim().max(40).optional().default('NIR'),
+  during_inventory: z.boolean().optional().default(false),
   notes: z.string().trim().max(500).optional().default(''),
 });
 
@@ -22,6 +24,8 @@ const outSchema = z.object({
   warehouse_id: z.number().int().positive(),
   quantity: z.number().positive('Cantitatea trebuie să fie mai mare ca 0.'),
   document_no: z.string().trim().max(80).optional().default(''),
+  doc_type: z.string().trim().max(40).optional().default('BON_CONSUM'),
+  during_inventory: z.boolean().optional().default(false),
   notes: z.string().trim().max(500).optional().default(''),
 });
 
@@ -31,6 +35,8 @@ const transferSchema = z.object({
   to_warehouse_id: z.number().int().positive(),
   quantity: z.number().positive('Cantitatea de transfer trebuie să fie mai mare ca 0.'),
   document_no: z.string().trim().max(80).optional().default(''),
+  doc_type: z.string().trim().max(40).optional().default('BPTR'),
+  during_inventory: z.boolean().optional().default(false),
   notes: z.string().trim().max(500).optional().default(''),
 });
 
@@ -41,6 +47,8 @@ const adjustSchema = z.object({
   min_quantity: z.number().min(0).optional(),
   shelf_location: z.string().trim().max(100).optional(),
   document_no: z.string().trim().max(80).optional().default(''),
+  doc_type: z.string().trim().max(40).optional().default('PV_INVENTAR'),
+  during_inventory: z.boolean().optional().default(false),
   notes: z.string().trim().max(500).optional().default(''),
 });
 
@@ -73,6 +81,18 @@ router.post(
     const warehouse = db.prepare('SELECT id FROM warehouses WHERE id = ?').get(d.warehouse_id);
     if (!warehouse) {
       res.status(404).json({ error: 'Gestiunea nu există.' });
+      return;
+    }
+    const whRow = db.prepare('SELECT id, name, inventory_frozen FROM warehouses WHERE id = ?').get(d.warehouse_id) as {
+      id: number;
+      name: string;
+      inventory_frozen: number;
+    };
+    if (whRow.inventory_frozen && !d.during_inventory) {
+      res.status(409).json({
+        error: `Gestiunea "${whRow.name}" este blocată în curs de inventariere oficială (Fi.-12 art. 23). Bifați "Operațiune în timpul inventarierii" doar cu aprobarea comisiei.`,
+        inventory_frozen: true,
+      });
       return;
     }
 
@@ -114,8 +134,8 @@ router.post(
 
       const moveInfo = db
         .prepare(
-          `INSERT INTO stock_movements (movement_type, product_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, notes, user_id)
-           VALUES ('IN', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO stock_movements (movement_type, product_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, during_inventory, notes, user_id)
+           VALUES ('IN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           d.product_id,
@@ -125,7 +145,9 @@ router.post(
           newQty,
           unitPrice,
           d.document_no || `NIR-${Date.now().toString().slice(-6)}`,
-          d.notes,
+          d.doc_type || 'NIR',
+          d.during_inventory || whRow.inventory_frozen ? 1 : 0,
+          d.during_inventory ? `${d.notes ? d.notes + ' | ' : ''}Primit în timpul inventarierii (Fi.-12 art. 23)` : d.notes,
           req.user!.id
         );
 
@@ -157,6 +179,20 @@ router.post(
       res.status(404).json({ error: 'Produsul nu există.' });
       return;
     }
+    const whOut = db.prepare('SELECT id, name, inventory_frozen FROM warehouses WHERE id = ?').get(d.warehouse_id) as
+      | { id: number; name: string; inventory_frozen: number }
+      | undefined;
+    if (!whOut) {
+      res.status(404).json({ error: 'Gestiunea nu există.' });
+      return;
+    }
+    if (whOut.inventory_frozen && !d.during_inventory) {
+      res.status(409).json({
+        error: `Gestiunea "${whOut.name}" este blocată în curs de inventariere oficială (Fi.-12 art. 23). Bifați "Operațiune în timpul inventarierii" doar cu aprobarea comisiei.`,
+        inventory_frozen: true,
+      });
+      return;
+    }
 
     const level = db
       .prepare('SELECT id, quantity FROM stock_levels WHERE product_id = ? AND warehouse_id = ?')
@@ -186,8 +222,8 @@ router.post(
 
       const moveInfo = db
         .prepare(
-          `INSERT INTO stock_movements (movement_type, product_id, from_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, notes, user_id)
-           VALUES ('OUT', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO stock_movements (movement_type, product_id, from_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, during_inventory, notes, user_id)
+           VALUES ('OUT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           d.product_id,
@@ -197,7 +233,9 @@ router.post(
           newQty,
           product.unit_price,
           d.document_no || `BC-${Date.now().toString().slice(-6)}`,
-          d.notes,
+          d.doc_type || 'BON_CONSUM',
+          d.during_inventory || whOut.inventory_frozen ? 1 : 0,
+          d.during_inventory ? `${d.notes ? d.notes + ' | ' : ''}Eliberat în timpul inventarierii (Fi.-12 art. 23)` : d.notes,
           req.user!.id
         );
 
@@ -234,10 +272,22 @@ router.post(
       return;
     }
 
-    const fromWh = db.prepare('SELECT id FROM warehouses WHERE id = ?').get(d.from_warehouse_id);
-    const toWh = db.prepare('SELECT id FROM warehouses WHERE id = ?').get(d.to_warehouse_id);
+    const fromWh = db.prepare('SELECT id, name, inventory_frozen FROM warehouses WHERE id = ?').get(d.from_warehouse_id) as
+      | { id: number; name: string; inventory_frozen: number }
+      | undefined;
+    const toWh = db.prepare('SELECT id, name, inventory_frozen FROM warehouses WHERE id = ?').get(d.to_warehouse_id) as
+      | { id: number; name: string; inventory_frozen: number }
+      | undefined;
     if (!fromWh || !toWh) {
       res.status(404).json({ error: 'Una dintre gestiunile selectate nu există.' });
+      return;
+    }
+    if ((fromWh.inventory_frozen || toWh.inventory_frozen) && !d.during_inventory) {
+      const frozenName = fromWh.inventory_frozen ? fromWh.name : toWh.name;
+      res.status(409).json({
+        error: `Gestiunea "${frozenName}" este blocată în curs de inventariere oficială (Fi.-12 art. 23). Bifați "Operațiune în timpul inventarierii" doar cu aprobarea comisiei.`,
+        inventory_frozen: true,
+      });
       return;
     }
 
@@ -288,8 +338,8 @@ router.post(
 
       const moveInfo = db
         .prepare(
-          `INSERT INTO stock_movements (movement_type, product_id, from_warehouse_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, notes, user_id)
-           VALUES ('TRANSFER', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO stock_movements (movement_type, product_id, from_warehouse_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, during_inventory, notes, user_id)
+           VALUES ('TRANSFER', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           d.product_id,
@@ -300,7 +350,9 @@ router.post(
           newFromQty,
           product.unit_price,
           d.document_no || `TR-${Date.now().toString().slice(-6)}`,
-          d.notes,
+          d.doc_type || 'BPTR',
+          d.during_inventory || fromWh.inventory_frozen || toWh.inventory_frozen ? 1 : 0,
+          d.during_inventory ? `${d.notes ? d.notes + ' | ' : ''}Transfer în timpul inventarierii (Fi.-12 art. 23)` : d.notes,
           req.user!.id
         );
 
@@ -365,8 +417,8 @@ router.post(
 
       const moveInfo = db
         .prepare(
-          `INSERT INTO stock_movements (movement_type, product_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, notes, user_id)
-           VALUES ('ADJUST', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO stock_movements (movement_type, product_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, during_inventory, notes, user_id)
+           VALUES ('ADJUST', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           d.product_id,
@@ -376,6 +428,8 @@ router.post(
           d.new_quantity,
           product.unit_price,
           d.document_no || `INV-${Date.now().toString().slice(-6)}`,
+          d.doc_type || 'PV_INVENTAR',
+          d.during_inventory ? 1 : 0,
           d.notes || 'Ajustare inventar',
           req.user!.id
         );

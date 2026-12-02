@@ -15,6 +15,8 @@ const personSchema = z.object({
   phone: z.string().trim().max(40).optional().default(''),
   email: z.string().trim().max(120).optional().default(''),
   notes: z.string().trim().max(500).optional().default(''),
+  mission_status: z.enum(['prezent', 'misiune_externa', 'detasat', 'concediu_lung']).optional().default('prezent'),
+  mission_details: z.string().trim().max(240).optional().default(''),
   is_active: z.boolean().optional(),
 });
 
@@ -250,10 +252,10 @@ router.post(
 
     const info = db
       .prepare(
-        `INSERT INTO persons (employee_code, full_name, department, job_title, room_location, phone, email, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO persons (employee_code, full_name, department, job_title, room_location, phone, email, notes, mission_status, mission_details)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(empCode, d.full_name, d.department, d.job_title, d.room_location, d.phone, d.email, d.notes);
+      .run(empCode, d.full_name, d.department, d.job_title, d.room_location, d.phone, d.email, d.notes, d.mission_status, d.mission_details);
 
     const person = db.prepare('SELECT * FROM persons WHERE id = ?').get(info.lastInsertRowid);
     res.status(201).json({ person });
@@ -388,7 +390,7 @@ router.put(
     db.prepare(
       `UPDATE persons
        SET employee_code = ?, full_name = ?, department = ?, job_title = ?, room_location = ?,
-           phone = ?, email = ?, notes = ?, is_active = ?, updated_at = datetime('now')
+           phone = ?, email = ?, notes = ?, mission_status = ?, mission_details = ?, is_active = ?, updated_at = datetime('now')
        WHERE id = ?`
     ).run(
       empCode,
@@ -399,6 +401,8 @@ router.put(
       d.phone,
       d.email,
       d.notes,
+      d.mission_status,
+      d.mission_details,
       d.is_active !== undefined ? (d.is_active ? 1 : 0) : existing.is_active,
       id
     );

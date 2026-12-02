@@ -1,4 +1,4 @@
-# StocGest · Platformă On-Premises de Gestiune a Stocurilor (`v1.4.0`)
+# StocGest · Platformă de gestiune a stocurilor (`v1.5.0`)
 
 **StocGest** este o aplicație web complet **on-premises** (self-hosted, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare pe roluri cu aprobare conturi de către administrator, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile și management pe gestiuni.
 
@@ -19,6 +19,10 @@
 | Management produse pe gestiuni (Mod Night) | Administrare & Aprobare conturi (Mod Zi) |
 |---|---|
 | ![Gestiuni Mod Night](docs/screenshots/05-gestiuni-night.png) | ![Administrare aprobare conturi](docs/screenshots/06-admin-approvals-light.png) |
+
+| Conformitate MApN · Calendar & export 31.12 (Light Sky) | Conformitate MApN · Modul complet (Dark Graphite) |
+|---|---|
+| ![Conformitate MApN Light](docs/screenshots/07-compliance-mapn-light.png) | ![Conformitate MApN Dark](docs/screenshots/08-compliance-mapn-dark.png) |
 
 ---
 
@@ -82,9 +86,19 @@
      6. **Coduri de bare incrementale & Politici**: format implicit, prefix incremental, politică înregistrare și sumar final cu salvare atomică.
    - Poate fi redeschis oricând de către **Administrator** din **Administrare → Deschide Installer**, iar gestiunile pot fi filtrate după **Pavilion** și **Tip gestiune**.
 
-10. **Design Minimalist Pastel & Mod Night (Întunecat)**
+10. **Design minimalist pastel & 4 teme comutabile**
    - Interfață curată, iconițe și texte simple, accente pastel pentru roluri, statusuri și alerte.
-   - Comutator instant **Mod Night / Mod Zi** disponibil atât pe pagina de autentificare, cât și în bara aplicației.
+   - 4 teme comutabile la click (2 variante light: *Light Sky*, *Light Warm* + 2 variante dark: *Dark Graphite*, *Dark OLED*) și închidere rapidă cu tasta `Escape` pe toate ferestrele modale.
+
+11. **Modul Conformitate MApN (NOU în `v1.5.0`)**
+   - Aliniat la legislația în vigoare privind gestiunea și inventarierea patrimoniului în MApN: **Ordin M.256/2024** (*Norme Fi.-12*, M.Of. 769/2025), **Ordin M.25/2012**, **Ordin M.92/2013**, **Ordin M.207/2021**, **Ordin M.87/2009** și **Ordin M.64/2024**.
+   - **Clasificare NATO/MApN (Clasele I-V, inclusiv Clasa III-A)**, regim **la serviciu / la stoc**, stare tehnică/calitate, durată normală de funcționare, termen de valabilitate și **export nativ Excel (`.xlsx`, font Times New Roman)** pentru *Situația informativă cu existentul la 31.12* (Anexa nr. 4 Fi.-12).
+   - **Evidență exemplare pe serie individuală (`S/N`, `Nr. inventar`, `Cod bare individual`, scadență metrologie)** cu recunoaștere directă la scanare în terminalul Scanner (Fi.-12 art. 59).
+   - **Inventariere oficială Fi.-12**: calendar automat cu alertă OZU (`-15 zile`), validare automată a incompatibilității gestionarului în comisie (`Fi.-12 art. 13`), declarație gestionar pre-inventar printabilă (`Anexa 3`), înghețare gestiune cu blocare mișcări (`409`) și excepție marcată *„În timpul inventarierii”* (`art. 23`), plus liste separate printabile (*magazie*, *în folosință*, *deteriorate/declasare*, *în afara unității/misiuni > 60 zile*).
+   - **Predare-primire gestiune & garanții gestionari (M.25/2012 & Legea 22/1969)** cu Proces-Verbal de predare-primire printabil.
+   - **Declasare & casare (M.92/2013 & M.207/2021)** cu flux de avizare CFP / Juridic / Comandant, urmărire termen de 20 zile și scădere automată din stoc.
+   - **Dosar diferențe și răspundere materială (M.64/2024)** pentru minusuri/plusuri, cercetare administrativă, angajament de plată și decizie de imputare.
+   - **Documente tipizate printabile** din istoricul mișcărilor (*NIR*, *Bon de consum*, *Bon de predare-transfer-restituire*).
 
 ---
 

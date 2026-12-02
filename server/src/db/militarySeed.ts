@@ -12,10 +12,19 @@ export interface MilitaryImportSummary {
   persons: number;
   person_assignments: number;
   verifier_scopes: number;
+  serial_units?: number;
+  compliance_records?: number;
 }
 
 export function clearOperationalData(includeUsersAndSettings: boolean): void {
   db.exec(`
+    DELETE FROM damage_cases;
+    DELETE FROM disposal_proposals;
+    DELETE FROM manager_guarantees;
+    DELETE FROM warehouse_handovers;
+    DELETE FROM official_inventory_members;
+    DELETE FROM official_inventories;
+    DELETE FROM product_serial_units;
     DELETE FROM warehouse_audit_items;
     DELETE FROM warehouse_audits;
     DELETE FROM verifier_warehouse_scopes;
@@ -908,6 +917,258 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
         summary.verifier_scopes++;
       }
     }
+
+    // 10. Date de conformitate MApN v1.5.0 (Clase NATO I-V, serii individuale Fi.-12 art. 59,
+    //     inventariere oficială OZU, predare-primire & garanții M.25/2012, declasare M.92/2013, dosar M.64/2024)
+    const today = new Date();
+    const fmtDate = (offsetDays: number) => {
+      const d = new Date(today.getTime() + offsetDays * 86400000);
+      return d.toISOString().slice(0, 10);
+    };
+
+    // Setăm frecvențe inventariere și regim pe gestiuni
+    const gestionarUm = db
+      .prepare("SELECT id FROM users WHERE LOWER(username) = 'gestionar.um'")
+      .get() as { id: number } | undefined;
+    db.prepare("UPDATE warehouses SET regime = 'serviciu', inventory_frequency = 'anual', manager_user_id = ? WHERE id = ?").run(
+      gestionarUm?.id ?? null,
+      wInt
+    );
+    db.prepare("UPDATE warehouses SET regime = 'serviciu', inventory_frequency = 'semestrial' WHERE id = ?").run(wCis);
+    db.prepare("UPDATE warehouses SET regime = 'stoc', inventory_frequency = 'bienal' WHERE id = ?").run(wCaz);
+    db.prepare("UPDATE warehouses SET regime = 'serviciu', inventory_frequency = 'anual' WHERE id = ?").run(wTeh);
+    db.prepare("UPDATE warehouses SET regime = 'serviciu', inventory_frequency = 'trimestrial' WHERE id = ?").run(wSm);
+
+    // Clasificare MApN / NATO, durate normate M.87/2009, scadențe metrologie / valabilitate pe produsele existente
+    const updProdMapn = db.prepare(`
+      UPDATE products
+      SET nato_class = ?, accounting_category = ?, regime = ?, quality_status = ?,
+          is_serialized = ?, norm_lifespan_months = ?, required_qty = ?,
+          expiry_date = ?, metrology_due_date = ?
+      WHERE id = ?
+    `);
+    const mapnBySku: Record<
+      string,
+      [string, string, string, string, number, number, number, string, string]
+    > = {
+      'CIS-RAD-01': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 72, 24, '', fmtDate(28)],
+      'CIS-LTP-14': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 48, 16, '', ''],
+      'INT-CSC-3A': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 60, 50, '', ''],
+      'INT-VST-ML': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 48, 45, '', ''],
+      'INT-RAN-65': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 36, 60, '', ''],
+      'CIS-BIN-10': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 96, 18, '', fmtDate(35)],
+      'TEH-GEN-35': ['CLASA_IV', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 96, 8, '', fmtDate(18)],
+      'CAZ-CRT-10': ['CLASA_IV', 'mijloc_fix', 'stoc', 'in_folosinta', 0, 120, 10, '', ''],
+      'TEH-TRS-108': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 36, 12, '', ''],
+      'INT-LNT-12': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 24, 45, '', ''],
+      'SM-PAP-A4': ['CLASA_II', 'consumabil', 'serviciu', 'nou', 0, 0, 80, '', ''],
+      'TEH-PSI-P6': ['CLASA_IV', 'obiect_inventar', 'serviciu', 'nou', 0, 24, 30, fmtDate(32), fmtDate(22)],
+    };
+    for (const [sku, vals] of Object.entries(mapnBySku)) {
+      const pid = prodIdsBySku[sku];
+      if (pid) updProdMapn.run(...vals, pid);
+    }
+
+    // Adăugăm 2 produse suplimentare pentru Clasa I (rații) și Clasa III (carburant/lubrifiant) pentru un raport 31.12 complet
+    const pRatii = insProd.run(
+      'UM01482-000013',
+      'CODE128',
+      'INT-RAT-24',
+      'Rație individuală de hrană de campanie 24h (MRE)',
+      'Pachet rație operațională 3600 kcal pentru aplicații în teren, termen valabilitate controlat.',
+      'buc',
+      68,
+      actorAdminId
+    ).lastInsertRowid as number;
+    updProdMapn.run('CLASA_I', 'stoc_rezerva', 'stoc', 'nou', 0, 0, 200, fmtDate(42), '', pRatii);
+    insStock.run(pRatii, wCaz, 160, 50, 'Depozit C2 · Zona Rații');
+    summary.products++;
+    summary.stock_levels++;
+
+    const pUlei = insProd.run(
+      'UM01482-000014',
+      'CODE128',
+      'TEH-CL-10W40',
+      'Ulei motor sintetic 10W-40 pentru generatoare și tehnică (bidon 20L)',
+      'Lubrifiant conform specificațiilor tehnice MApN pentru grupuri electrogene și autocamioane.',
+      'bidon',
+      420,
+      actorAdminId
+    ).lastInsertRowid as number;
+    updProdMapn.run('CLASA_III', 'consumabil', 'serviciu', 'nou', 0, 0, 15, fmtDate(55), '', pUlei);
+    insStock.run(pUlei, wTeh, 12, 4, 'Hala T1 · Raft CL');
+    summary.products++;
+    summary.stock_levels++;
+
+    // 1 militar plecat în misiune externă > 60 zile (Fi.-12 art. 32 - listă separată)
+    db.prepare(
+      "UPDATE persons SET mission_status = 'misiune_externa', mission_details = 'Misiune NATO eFP Polonia (180 zile, OZU 112/2026)' WHERE id = ?"
+    ).run(per2);
+
+    // Evidență nominală pe serii individuale (Fi.-12 art. 59)
+    const insSerial = db.prepare(`
+      INSERT INTO product_serial_units
+      (product_id, serial_number, inventory_number, unit_barcode, warehouse_id, person_id, quality_status, regime, put_in_use_date, metrology_due_date, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const serialData: Array<[number | undefined, string, string, string, number | null, number | null, string, string, string, string, string]> = [
+      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-001', 'INV-UM-102', 'SER-UM01482-001', wCis, per1, 'in_folosinta', 'serviciu', '2025-03-10', fmtDate(28), 'În folosință Stat Major'],
+      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-002', 'INV-UM-109A', 'SER-UM01482-002', wCis, per3, 'in_folosinta', 'serviciu', '2025-03-10', fmtDate(120), 'Pluton Comunicații'],
+      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-003', 'INV-UM-112', 'SER-UM01482-003', wCis, per5, 'in_folosinta', 'serviciu', '2025-04-01', fmtDate(150), 'Operator teren'],
+      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-004', 'INV-UM-118', 'SER-UM01482-004', wCis, null, 'necesita_reparatii', 'serviciu', '2022-06-15', fmtDate(-12), 'Modul antenă defect, necesită atelier CIS'],
+      [prodIdsBySku['CIS-LTP-14'], 'SN-TB-CF54-101', 'INV-UM-101', 'SER-UM01482-005', wCis, per1, 'in_folosinta', 'serviciu', '2025-02-15', '', 'Stat Major'],
+      [prodIdsBySku['CIS-LTP-14'], 'SN-TB-CF54-102', 'INV-UM-108', 'SER-UM01482-006', wCis, per3, 'in_folosinta', 'serviciu', '2025-02-15', '', 'Configurare rețele'],
+      [prodIdsBySku['CIS-BIN-10'], 'SN-IOR-1042-09', 'INV-UM-107', 'SER-UM01482-007', wCis, per2, 'in_folosinta', 'serviciu', '2024-09-01', fmtDate(35), 'Militar în misiune externă'],
+      [prodIdsBySku['TEH-GEN-35'], 'SN-HND-3500-04', 'INV-UM-204', 'SER-UM01482-008', wTeh, null, 'propus_declasare', 'serviciu', '2017-05-20', fmtDate(-30), 'Resursă motoare epuizată, propus declasare M.92/2013'],
+    ];
+    let sGenId: number | null = null;
+    let serialCount = 0;
+    for (const s of serialData) {
+      if (s[0]) {
+        const rid = insSerial.run(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]).lastInsertRowid as number;
+        if (s[1] === 'SN-HND-3500-04') sGenId = rid;
+        serialCount++;
+      }
+    }
+    summary.serial_units = serialCount;
+
+    // Inventariere oficială anuală Fi.-12 (OZU emis)
+    const invId = db
+      .prepare(
+        `INSERT INTO official_inventories
+         (ozu_number, ozu_date, title, inventory_type, warehouse_id, period_start, period_end, status, freeze_movements, created_by)
+         VALUES (?, ?, ?, 'anuala', ?, ?, ?, 'declaratie_luata', 0, ?)`
+      )
+      .run(
+        'OZU nr. 198',
+        fmtDate(-18),
+        'Inventarierea anuală a patrimoniului G-INT (Magazie Intendență)',
+        wInt,
+        fmtDate(-2),
+        fmtDate(12),
+        actorAdminId
+      ).lastInsertRowid as number;
+
+    db.prepare(
+      `UPDATE official_inventories SET manager_declaration_json = ?, manager_declaration_at = datetime('now') WHERE id = ?`
+    ).run(
+      JSON.stringify({
+        manager_name: 'Plt. adj. șef Nicolae Preda',
+        other_storage_places: 'Nu dețin valori materiale în alte locuri de depozitare.',
+        third_party_goods: 'Nu dețin bunuri aparținând terților.',
+        known_discrepancies: 'Nu am cunoștință de plusuri sau lipsuri în gestiune.',
+        undocumented_ops: 'Nu am primit și nu am eliberat bunuri fără documente legale.',
+        unreceived_or_undispatched: 'Nu există bunuri nerecepționate sau neexpediate.',
+        cash_or_valuables: 'Nu dețin numerar din valorificări.',
+        unregistered_docs: 'Toate documentele de intrare și ieșire sunt înregistrate la zi.',
+        last_in_doc: 'NIR-UM-005',
+        last_out_doc: 'PV-UM-2026-05',
+        signed_date: fmtDate(-2),
+      }),
+      invId
+    );
+
+    const insMem = db.prepare(
+      `INSERT INTO official_inventory_members (inventory_id, user_id, full_name, rank_title, member_role) VALUES (?, ?, ?, ?, ?)`
+    );
+    insMem.run(invId, verif1?.id ?? null, 'Mr. Dan Tudor', 'Președinte comisie (OZU 198)', 'presedinte');
+    insMem.run(invId, verif2?.id ?? null, 'Cpt. Ioana Vasilescu', 'Membru comisie', 'membru');
+    insMem.run(invId, null, 'M.m. cl. I Ionuț Albu', 'Specialist tehnic intendență', 'specialist_tehnic');
+
+    // Predare-primire gestiune conform M.25/2012 (termen 30 zile)
+    db.prepare(
+      `INSERT INTO warehouse_handovers
+       (warehouse_id, ozu_number, ozu_date, order_ref, handover_type, from_manager_name, to_manager_name,
+        start_date, deadline_date, inventory_id, seals_applied, discrepancies_notes, status, created_by)
+       VALUES (?, 'OZU nr. 204', ?, 'Ordin numire B-412', 'predare_primire', ?, ?, ?, ?, ?, 1, '', 'in_derulare', ?)`
+    ).run(
+      wCaz,
+      fmtDate(-10),
+      'Plt. maj. Florin Diaconu',
+      'Plt. Andrei Bălan',
+      fmtDate(-8),
+      fmtDate(22),
+      invId,
+      actorAdminId
+    );
+
+    // Registrul garanțiilor gestionarilor (M.25/2012 Anexa 1)
+    const insGuar = db.prepare(`
+      INSERT INTO manager_guarantees
+      (user_id, full_name, role_category, function_title, warehouse_id, contract_no, contract_date,
+       base_salary_net, guarantee_multiplier, required_amount, retained_amount, bank_name, status, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insGuar.run(
+      gestionarUm?.id ?? null,
+      'Plt. adj. șef Nicolae Preda',
+      'anexa_1_gestionar',
+      'Gestionar șef depozit intendență',
+      wInt,
+      'CG-2024-014',
+      '2024-02-01',
+      6200,
+      1.5,
+      9300,
+      9300,
+      'CEC Bank Iași',
+      'constituita',
+      'Garanție integral constituită în cont consemnare MApN'
+    );
+    insGuar.run(
+      null,
+      'Plt. maj. Florin Diaconu',
+      'anexa_1_gestionar',
+      'Gestionar materiale cazarmare',
+      wCaz,
+      'CG-2025-008',
+      '2025-01-15',
+      5400,
+      1,
+      5400,
+      3780,
+      'CEC Bank Iași',
+      'in_constituire',
+      'Reținere lunară 1/10 din solda netă (M.25/2012)'
+    );
+
+    // Propunere declasare / casare (M.92/2013 & M.207/2021)
+    if (prodIdsBySku['TEH-GEN-35']) {
+      db.prepare(
+        `INSERT INTO disposal_proposals
+         (proposal_no, proposal_type, product_id, serial_unit_id, warehouse_id, quantity, unit_price, reason,
+          inventory_id, inventory_approved_date, proposal_deadline, approval_level, legal_opinion_no, cfp_visa_no, status, created_by)
+         VALUES ('PROP-2026-01', 'scoatere_functiune', ?, ?, ?, 1, 4650, ?, ?, ?, ?, 'comandant_um', 'AV-JUR-19/2026', 'CFP-88/2026', 'avizat_cfp_juridic', ?)`
+      ).run(
+        prodIdsBySku['TEH-GEN-35'],
+        sGenId,
+        wTeh,
+        'Durată normală de funcționare depășită (9 ani), bloc motor fisurat, reparație neeconomică (>70% valoarea de înlocuire).',
+        invId,
+        fmtDate(-5),
+        fmtDate(14),
+        actorAdminId
+      );
+    }
+
+    // Dosar diferență / degradare (O.G. 121/1998 & M.64/2024)
+    if (prodIdsBySku['INT-LNT-12']) {
+      db.prepare(
+        `INSERT INTO damage_cases
+         (case_no, inventory_id, warehouse_id, product_id, discrepancy_type, quantity, accounting_value,
+          replacement_value, responsible_name, manager_explanation, commission_notes, status, created_by)
+         VALUES ('DOS-RM-2026-01', ?, ?, ?, 'degradare', 1, 265, 290, 'Sg. maj. Marius Oprea', ?, ?, 'cercetare_administrativa', ?)`
+      ).run(
+        invId,
+        wInt,
+        prodIdsBySku['INT-LNT-12'],
+        'Lanternă deteriorată în timpul exercițiului nocturn din poligon; solicit evaluarea comisiei.',
+        'Comisia de cercetare administrativă verifică împrejurările conform M.64/2024.',
+        actorAdminId
+      );
+    }
+
+    summary.compliance_records = 6;
   })();
 
   return summary;

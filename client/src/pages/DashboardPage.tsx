@@ -12,9 +12,11 @@ import {
   UserCheck,
   Users,
   Plus,
+  Scale,
+  FileSpreadsheet,
 } from 'lucide-react';
-import { apiFetch } from '../api/client';
-import { AppPage } from '../types';
+import { apiFetch, downloadFile } from '../api/client';
+import { AppPage, ComplianceAlertsResponse } from '../types';
 import { useAuth } from '../context/AuthContext';
 
 interface DashboardData {
@@ -73,11 +75,18 @@ interface DashboardPageProps {
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate, onOpenNewProduct }) => {
   const { isAdmin, canManageStock } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
+  const [compliance, setCompliance] = useState<ComplianceAlertsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch<DashboardData>('/api/dashboard')
-      .then(setData)
+    Promise.all([
+      apiFetch<DashboardData>('/api/dashboard'),
+      apiFetch<ComplianceAlertsResponse>('/api/compliance/alerts').catch(() => null),
+    ])
+      .then(([dash, comp]) => {
+        setData(dash);
+        setCompliance(comp);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
@@ -233,6 +242,47 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate, onOpen
           </span>
         </div>
       </div>
+
+      {/* Conformitate MApN card compact */}
+      {compliance && (
+        <div className="card p-4 bg-sky-50/60 dark:bg-sky-950/20 border-sky-200/70 dark:border-sky-900/50 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="p-2.5 rounded-xl bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 shrink-0">
+              <Scale className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Conformitate MApN (Fi.-12, M.25/2012, M.92/2013)</div>
+              <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
+                <span>{compliance.summary.total_serials} serii individuale</span>
+                <span>{compliance.summary.open_inventories} inventarieri active</span>
+                <span>{compliance.summary.active_handovers} predări-primiri</span>
+                <span>{compliance.summary.metrology_count + compliance.summary.expiring_count} scadențe metrologie/valabilitate</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                downloadFile(
+                  `/api/compliance/export/situatie-31-12?regime=serviciu&year=${new Date().getFullYear()}`,
+                  `situatie_informativa_31_12_${new Date().getFullYear()}_serviciu.xlsx`
+                ).catch((e) => alert(e.message))
+              }
+              className="btn-pastel-mint text-xs py-1.5"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Situație 31.12 Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('compliance')}
+              className="btn-soft text-xs py-1.5"
+            >
+              Deschide conformitate →
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Content 2 columns */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
