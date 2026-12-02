@@ -149,7 +149,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            On-premises v1.4.0
+            Gestiune stocuri v1.4.0
           </div>
         </div>
       </div>

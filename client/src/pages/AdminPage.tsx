@@ -394,7 +394,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                 : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <Database className="w-3.5 h-3.5" /> On-premises și backup
+            <Database className="w-3.5 h-3.5" /> Sistem și backup
           </button>
         </div>
       </div>
@@ -888,7 +888,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                 <Shield className="w-4 h-4" />
               </span>
               <div>
-                <h3 className="text-sm font-semibold">Mediu de rulare On-Premises</h3>
+                <h3 className="text-sm font-semibold">Mediu de rulare local</h3>
                 <p className="text-xs text-slate-400 dark:text-slate-400">
                   Zero dependențe cloud · datele rămân local.
                 </p>
