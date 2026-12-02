@@ -616,6 +616,7 @@ export type AppPage =
   | 'barcodes'
   | 'options'
   | 'movements'
+  | 'audit'
   | 'admin';
 
 export interface DepreciationNomenclatureItem {
@@ -696,6 +697,55 @@ export interface AppNotification {
   is_read: number;
   email_sent: number;
   created_at: string;
+}
+
+export type AuditLevel =
+  | 'securitate'
+  | 'administrare'
+  | 'operatii'
+  | 'catalog'
+  | 'gestiune_persoane'
+  | 'conformitate';
+
+export type AuditSeverity = 'info' | 'warning' | 'critical';
+
+export interface AuditLevelMeta {
+  key: AuditLevel;
+  label: string;
+  short_label: string;
+  description: string;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  created_at: string;
+  level: AuditLevel;
+  severity: AuditSeverity;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  entity_label: string;
+  summary: string;
+  details: Record<string, unknown>;
+  user_id: number | null;
+  username: string;
+  user_full_name: string;
+  user_role: string;
+  ip_address: string;
+  user_agent: string;
+  http_method: string;
+  request_path: string;
+  status_code: number;
+  prev_hash: string;
+  entry_hash: string;
+}
+
+export interface AuditVerifyResult {
+  valid: boolean;
+  total_checked: number;
+  broken_ids: number[];
+  last_hash: string;
+  checked_at: string;
 }
 
 export interface NotificationCategoryMeta {

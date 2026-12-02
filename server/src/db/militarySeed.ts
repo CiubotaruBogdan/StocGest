@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { db } from './database';
+import { logAuditEvent } from '../utils/audit';
 
 export interface MilitaryImportSummary {
   buildings: number;
@@ -47,8 +48,14 @@ export function clearOperationalData(includeUsersAndSettings: boolean): void {
     DELETE FROM buildings;
   `);
 
+  db.exec(`DELETE FROM audit_logs;`);
+
   if (includeUsersAndSettings) {
     db.exec(`
+      DELETE FROM notifications;
+      DELETE FROM user_notification_prefs;
+      DELETE FROM password_reset_tokens;
+      DELETE FROM email_logs;
       DELETE FROM users;
       DELETE FROM institution_settings;
     `);
@@ -1242,6 +1249,110 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
 
     summary.compliance_records = 6;
   })();
+
+  // 11. Înregistrări inițiale de audit pe toate cele 6 niveluri (cu lanț SHA-256 valid)
+  const adminRow = db
+    .prepare('SELECT id, username, full_name, role FROM users WHERE id = ?')
+    .get(actorAdminId) as { id: number; username: string; full_name: string; role: string } | undefined;
+  const cmdRow = db
+    .prepare("SELECT id, username, full_name, role FROM users WHERE LOWER(username) = 'comandant.um'")
+    .get() as { id: number; username: string; full_name: string; role: string } | undefined;
+  const contRow = db
+    .prepare("SELECT id, username, full_name, role FROM users WHERE LOWER(username) = 'contabil.um'")
+    .get() as { id: number; username: string; full_name: string; role: string } | undefined;
+  const gestRow = db
+    .prepare("SELECT id, username, full_name, role FROM users WHERE LOWER(username) = 'gestionar.um'")
+    .get() as { id: number; username: string; full_name: string; role: string } | undefined;
+  const verifRow = db
+    .prepare("SELECT id, username, full_name, role FROM users WHERE LOWER(username) = 'verificator.um'")
+    .get() as { id: number; username: string; full_name: string; role: string } | undefined;
+
+  const seedAuditEvents = [
+    {
+      level: 'administrare' as const,
+      severity: 'info' as const,
+      action: 'PLATFORM_CONFIG_INITIALIZED',
+      entity_type: 'settings',
+      entity_id: 'UM01482',
+      entity_label: 'U.M. 01482 Iași',
+      summary: 'Inițializare configurație instituțională, pavilioane și antete oficiale M.256/2024 pentru U.M. 01482 Iași.',
+      user: adminRow || null,
+      details: { buildings: summary.buildings, warehouses: summary.warehouses },
+    },
+    {
+      level: 'securitate' as const,
+      severity: 'warning' as const,
+      action: 'USER_ROLES_PROVISIONED',
+      entity_type: 'user',
+      entity_id: String(summary.users_created),
+      entity_label: 'Conturi U.M. 01482',
+      summary: `Creare și aprobare a ${summary.users_created} conturi nominale cu separare strictă a atribuțiilor (Comandant, Contabil, Gestionar, Verificatori).`,
+      user: adminRow || null,
+      details: { roles: ['comandant', 'contabil', 'gestionar', 'verificator'] },
+    },
+    {
+      level: 'catalog' as const,
+      severity: 'info' as const,
+      action: 'CATALOG_PRODUCTS_SEEDED',
+      entity_type: 'products',
+      entity_id: String(summary.products),
+      entity_label: `${summary.products} repere militare`,
+      summary: `Înregistrare catalog inițial cu ${summary.products} repere și coduri de bare incrementale UM01482-000001..${String(summary.products).padStart(6, '0')}.`,
+      user: gestRow || adminRow || null,
+      details: { products_count: summary.products, global_options: summary.global_options },
+    },
+    {
+      level: 'operatii' as const,
+      severity: 'info' as const,
+      action: 'DOCUMENT_NIR_RECEPTIE',
+      entity_type: 'document',
+      entity_id: 'NIR-UM01482-2026-001',
+      entity_label: 'NIR-UM01482-2026-001',
+      summary: 'Recepție inițială și încărcare solduri scriptice în cele 5 gestiuni ale unității (Fișe magazie cod 14-3-8).',
+      user: gestRow || adminRow || null,
+      details: { stock_levels: summary.stock_levels },
+    },
+    {
+      level: 'gestiune_persoane' as const,
+      severity: 'info' as const,
+      action: 'NOMINAL_EQUIPMENT_ASSIGNED',
+      entity_type: 'persons',
+      entity_id: String(summary.persons),
+      entity_label: `${summary.persons} cadre militare`,
+      summary: `Predare echipamente pe fișe individuale către ${summary.persons} cadre militare (${summary.person_assignments} poziții atribuite) și arondare comisii de verificare.`,
+      user: verifRow || adminRow || null,
+      details: { persons: summary.persons, assignments: summary.person_assignments, scopes: summary.verifier_scopes },
+    },
+    {
+      level: 'conformitate' as const,
+      severity: 'warning' as const,
+      action: 'COMPLIANCE_INVENTORY_OZU_198',
+      entity_type: 'official_inventory',
+      entity_id: 'OZU-198',
+      entity_label: 'OZU nr. 198',
+      summary: 'Deschidere inventariere anuală prin OZU nr. 198, barare Fișă de magazie și deschidere dosar cercetare administrativă DOS-RM-2026-01 (M.64/2024).',
+      user: contRow || adminRow || null,
+      details: { ozu: 'OZU nr. 198', disposal_proposal: 'PROP-2026-01', damage_case: 'DOS-RM-2026-01' },
+    },
+    {
+      level: 'conformitate' as const,
+      severity: 'critical' as const,
+      action: 'DISPOSAL_PROPOSAL_AVIZED',
+      entity_type: 'disposal_proposal',
+      entity_id: 'PROP-2026-01',
+      entity_label: 'PROP-2026-01',
+      summary: 'Avizare juridică și CFP pentru propunerea de scoatere din funcțiune PROP-2026-01 (Generator Electric 3.5 kW, amortizat integral conform HG 2139/2004).',
+      user: cmdRow || adminRow || null,
+      details: { legal_opinion: 'AV-JUR-19/2026', cfp_visa: 'CFP-88/2026' },
+    },
+  ];
+
+  for (const ev of seedAuditEvents) {
+    logAuditEvent({
+      ...ev,
+      status_code: 200,
+    });
+  }
 
   return summary;
 }

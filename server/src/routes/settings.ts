@@ -7,6 +7,7 @@ import { config } from '../config';
 import { authenticate, requireRole } from '../middleware/auth';
 import { importMilitaryTestData, resetEntirePlatform } from '../db/militarySeed';
 import { sendTransactionalEmail, buildTransactionalEmailHtml } from '../utils/mailAndNotify';
+import { verifyAuditChain } from '../utils/audit';
 
 const router = Router();
 
@@ -158,10 +159,11 @@ router.get('/system-info', authenticate, requireRole('administrator'), (_req: Re
     products: (db.prepare('SELECT COUNT(*) as c FROM products').get() as { c: number }).c,
     movements: (db.prepare('SELECT COUNT(*) as c FROM stock_movements').get() as { c: number }).c,
     scan_logs: (db.prepare('SELECT COUNT(*) as c FROM scan_logs').get() as { c: number }).c,
+    audit_logs: (db.prepare('SELECT COUNT(*) as c FROM audit_logs').get() as { c: number }).c,
   };
 
   res.json({
-    mode: 'Local SQLite WAL (v2.1.0)',
+    mode: 'Local SQLite WAL (v2.2.0)',
     node_version: process.version,
     platform: `${os.platform()} ${os.arch()}`,
     hostname: os.hostname(),
@@ -290,6 +292,17 @@ router.get('/diagnostics', authenticate, requireRole('administrator', 'comandant
       : 'Mod local fără SMTP extern (mesajele se salvează sigur în data/outbox-emails/).',
   });
 
+  // 8. Audit trail SHA-256 chain integrity (v2.2.0)
+  const auditVerify = verifyAuditChain();
+  checks.push({
+    key: 'audit_trail',
+    label: 'Jurnal audit pe niveluri (lanț criptografic SHA-256)',
+    status: auditVerify.valid ? 'ok' : 'error',
+    details: auditVerify.valid
+      ? `Lanț integru: ${auditVerify.total_checked} înregistrări verificate fără alterări.`
+      : `Anomalie detectată pe ${auditVerify.broken_ids.length} înregistrări (ID: ${auditVerify.broken_ids.join(', ')}).`,
+  });
+
   const overall = checks.some((c) => c.status === 'error')
     ? 'error'
     : checks.some((c) => c.status === 'warning')
@@ -297,7 +310,7 @@ router.get('/diagnostics', authenticate, requireRole('administrator', 'comandant
     : 'ok';
 
   res.json({
-    version: '2.1.0',
+    version: '2.2.0',
     checked_at: new Date().toISOString(),
     overall,
     checks,

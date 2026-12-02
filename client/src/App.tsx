@@ -24,6 +24,7 @@ import { GlobalOptionsPage } from './pages/GlobalOptionsPage';
 import { MovementsPage } from './pages/MovementsPage';
 import { AdminPage } from './pages/AdminPage';
 import { CompliancePage } from './pages/CompliancePage';
+import { AuditPage } from './pages/AuditPage';
 
 const MainApp: React.FC = () => {
   const { user, loading, setupCompleted, settings, refreshSession, refreshSetupStatus } = useAuth();
@@ -343,6 +344,8 @@ const MainApp: React.FC = () => {
       )}
 
       {activePage === 'movements' && <MovementsPage warehouses={warehouses} />}
+
+      {activePage === 'audit' && <AuditPage />}
 
       {activePage === 'admin' && (
         <AdminPage

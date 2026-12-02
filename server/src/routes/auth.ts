@@ -185,6 +185,7 @@ router.post('/login', (req: Request, res: Response) => {
   };
 
   const token = signToken(authUser);
+  req.user = authUser;
   res.cookie('stocgest_token', token, {
     httpOnly: true,
     sameSite: 'lax',

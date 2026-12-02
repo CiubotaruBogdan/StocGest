@@ -19,6 +19,7 @@ const LINK_TO_PAGE: Record<string, AppPage> = {
   '/compliance': 'compliance',
   '/movements': 'movements',
   '/verifications': 'verifications',
+  '/audit': 'audit',
 };
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {

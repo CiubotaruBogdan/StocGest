@@ -11,6 +11,7 @@ import {
   History,
   ShieldCheck,
   Scale,
+  FileSearch,
   LogOut,
   Menu,
   X,
@@ -122,6 +123,17 @@ export const Layout: React.FC<LayoutProps> = ({
       visible: true,
     },
     {
+      id: 'audit',
+      label: 'Audit pe niveluri',
+      icon: <FileSearch className="w-4 h-4" strokeWidth={1.75} />,
+      accent: 'bg-indigo-100/90 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
+      visible:
+        user?.role === 'administrator' ||
+        user?.role === 'comandant' ||
+        user?.role === 'contabil' ||
+        user?.role === 'gestionar',
+    },
+    {
       id: 'admin',
       label: 'Administrare',
       icon: <ShieldCheck className="w-4 h-4" strokeWidth={1.75} />,
@@ -162,7 +174,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            Gestiune stocuri v2.1.0
+            Gestiune stocuri v2.2.0
           </div>
         </div>
       </div>

@@ -1,7 +1,6 @@
-# StocGest · Platformă de gestiune a stocurilor (`v2.0.0`)
-# StocGest · Platformă de gestiune a stocurilor (`v2.1.0`)
+# StocGest · Platformă de gestiune a stocurilor (`v2.2.0`)
 
-**StocGest v2.1.0** este o aplicație web cu instalare locală dedicată gestionării stocurilor într-o instituție sau unitate militară. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare cu 6 roluri instituționale și separare strictă a atribuțiilor, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare și etichete, produse configurabile cu **Custom View**, gestiune pe persoană, conformitate integrală cu legislația MApN, **situație echipamente amortizate eligibile pentru casare (HG nr. 2139/2004)**, **transferuri prin documente și fișiere Excel/CSV**, **editare completă utilizatori + email SMTP** și **notificări personalizabile la nivel de cont**.
+**StocGest v2.2.0** este o aplicație web cu instalare locală dedicată gestionării stocurilor într-o instituție sau unitate militară. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare cu 6 roluri instituționale și separare strictă a atribuțiilor, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare și etichete, produse configurabile cu **Custom View**, gestiune pe persoană, conformitate integrală cu legislația MApN, **situație echipamente amortizate eligibile pentru casare (HG nr. 2139/2004)**, **transferuri prin documente și fișiere Excel/CSV**, **editare completă utilizatori + email SMTP**, **notificări personalizabile la nivel de cont** și **jurnal imutabil de audit pe 6 niveluri cu verificare criptografică SHA-256**.
 
 > **Ghid pas-cu-pas de instalare:** Consultați **[TUTORIAL_INSTALARE.md](./TUTORIAL_INSTALARE.md)** pentru instrucțiuni complete pe **Docker Compose**, **Ubuntu / Debian Linux (`systemd`)**, **Windows / Windows Server**, publicare în rețea LAN cu **Nginx + HTTPS**, configurare scanner USB / COM și backup automat.
 
@@ -44,6 +43,10 @@
 | Configurare Email SMTP & Jurnal emailuri tranzacționale (`v2.1.0`) | Sistem de notificări · Preferințe personalizabile per cont (`v2.1.0`) |
 |---|---|
 | ![Configurare Email SMTP și jurnal](docs/screenshots/17-admin-smtp-jurnal-v21.png) | ![Preferințe notificări ale contului](docs/screenshots/18-notificari-preferinte-v21.png) |
+
+| Audit pe niveluri · 6 domenii & verificare SHA-256 (`v2.2.0`) | Inspecție eveniment audit & lanț criptografic SHA-256 (`v2.2.0`) |
+|---|---|
+| ![Audit pe niveluri StocGest](docs/screenshots/19-audit-niveluri-v22.png) | ![Detalii eveniment audit SHA-256](docs/screenshots/20-audit-detalii-sha256-v22.png) |
 
 ---
 

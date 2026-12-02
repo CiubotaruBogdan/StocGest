@@ -19,6 +19,8 @@ import verificationsRoutes from './routes/verifications';
 import setupRoutes from './routes/setup';
 import complianceRoutes from './routes/compliance';
 import notificationsRoutes from './routes/notifications';
+import auditRoutes from './routes/audit';
+import { auditMiddleware } from './utils/audit';
 
 // Initialize SQLite schema & seed institutional defaults
 initDatabase();
@@ -43,10 +45,13 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
     service: 'stocgest',
-    version: '2.1.0',
+    version: '2.2.0',
     timestamp: new Date().toISOString(),
   });
 });
+
+// Automatic multi-level audit trail middleware for all API mutations & sensitive exports
+app.use('/api', auditMiddleware);
 
 // API Routes
 app.use('/api/setup', setupRoutes);
@@ -61,6 +66,7 @@ app.use('/api/persons', personsRoutes);
 app.use('/api/verifications', verificationsRoutes);
 app.use('/api/compliance', complianceRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/audit', auditRoutes);
 
 // Serve built React SPA for complete single-port on-premises deployment
 if (fs.existsSync(config.clientDistDir)) {
@@ -87,7 +93,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(config.port, config.host, () => {
   console.log('==============================================================');
-  console.log('  StocGest v2.1.0 | Sistem gestiune stocuri și conformitate MApN');
+  console.log('  StocGest v2.2.0 | Sistem gestiune stocuri, conformitate MApN și audit');
   console.log(`  URL local:   http://localhost:${config.port}`);
   console.log(`  Ascultă pe:  ${config.host}:${config.port}`);
   console.log(`  Bază date:   ${config.dbPath}`);
