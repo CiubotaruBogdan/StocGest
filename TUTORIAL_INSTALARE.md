@@ -1,4 +1,4 @@
-# Tutorial Complet de Instalare On-Premises · StocGest (`v1.4.0`)
+# Tutorial complet de instalare locală · StocGest (`v2.2.0`)
 
 Acest ghid descrie pas cu pas instalarea, configurarea, securizarea și operarea platformei **StocGest** pe un server intern sau un calculator din rețeaua locală (LAN / intranet) a instituției, fără dependențe de cloud sau servicii externe.
 
@@ -169,7 +169,7 @@ Creați fișierul `/etc/systemd/system/stocgest.service`:
 ```bash
 sudo tee /etc/systemd/system/stocgest.service > /dev/null <<'EOF'
 [Unit]
-Description=StocGest On-Premises - Gestiune Stocuri Institutie
+Description=StocGest - Sistem local de gestiune stocuri
 After=network.target
 
 [Service]
@@ -229,7 +229,7 @@ Scriptul `start.bat`:
 Deschideți **PowerShell ca Administrator** și rulați:
 
 ```powershell
-New-NetFirewallRule -DisplayName "StocGest On-Premises (TCP 3000)" `
+New-NetFirewallRule -DisplayName "StocGest (TCP 3000)" `
   -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Domain,Private
 ```
 
@@ -430,3 +430,26 @@ start.bat
 | **Scannerul USB tastează codul, dar nu îl caută automat** | Cititorul nu trimite tasta `Enter` la final. | Activați *Add CR/Enter Suffix* din manualul scannerului sau apăsați manual `Enter`. |
 | **Butonul „Conectează cititor COM” nu apare / dă eroare** | Browserul nu suportă Web Serial API sau pagina este accesată prin HTTP de la distanță. | Folosiți Google Chrome / Microsoft Edge și accesați prin `http://localhost:3000` sau prin **HTTPS** (Nginx). |
 | **Utilizatorul nou primește mesajul că nu se poate autentifica** | Contul este în starea `În așteptare`. | Un **Administrator** trebuie să intre în **Administrare → Cereri aprobare conturi** și să aprobe contul. |
+
+---
+
+## 13. Configurarea emailului SMTP și a notificărilor per cont (`v2.1.0`)
+
+Începând cu versiunea **v2.1.0**, serverul SMTP nu mai necesită editarea manuală a fișierului `.env` (deși variabilele `SMTP_*` rămân suportate ca rezervă):
+
+1. Autentificați-vă ca **Administrator** și accesați **Administrare → Email SMTP**.
+2. Introduceți gazda SMTP (`Host`), portul (`587` STARTTLS sau `465` SSL/TLS), utilizatorul, parola și adresa expeditorului (`From`).
+3. Apăsați **Trimite email de test** pentru validare imediată și verificați statusul livrării în **Jurnalul de emailuri tranzacționale**.
+4. În lipsa unui server SMTP extern (rețele izolate / air-gapped), toate emailurile (parole temporare, coduri de resetare parolă și alerte) se salvează automat și sigur în directorul local `data/outbox-emails/`.
+5. Fiecare utilizator își poate personaliza canalele de notificare (**Aplicație** și/sau **Email**) pe categorii din iconița clopoțel **Notificări → Preferințe cont** din bara de sus.
+
+---
+
+## 14. Audit pe niveluri și verificarea integrității SHA-256 (`v2.2.0`)
+
+StocGest include un jurnal imutabil de audit organizat pe **6 niveluri funcționale** (`Securitate și autentificare`, `Administrare sistem`, `Operații de stoc și documente`, `Catalog produse și gestiuni`, `Gestiune nominală și verificări`, `Conformitate MApN și casare`) și **3 grade de severitate** (`Info`, `Atenție`, `Critic`):
+
+- **Lanț criptografic SHA-256**: fiecare înregistrare include amprenta intrării anterioare (`prev_hash`) și propriul hash (`entry_hash`), detectând orice modificare neautorizată a bazei de date SQLite.
+- **Verificare rapidă**: din pagina **Audit pe niveluri**, butonul **Verifică integritate SHA-256** (sau panoul **Administrare → Verificator componente sistem**) validează integral întregul jurnal.
+- **Acces separat pe roluri**: `Administrator` și `Comandant` văd toate cele 6 niveluri; `Contabil financiar` vede 4 niveluri (operații, conformitate, catalog, gestiune persoane); `Gestionar` vede 3 niveluri (operații, catalog, gestiune persoane); `Verificator` nu are acces la audit.
+- **Export și arhivare**: evenimentele filtrate pot fi exportate în format **Excel (`.xlsx`)**, **CSV (UTF-8 BOM)** sau tipărite ca **Raport A4**.

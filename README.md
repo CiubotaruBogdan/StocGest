@@ -52,7 +52,7 @@
 
 ## Funcționalități principale
 
-1. **100% On-Premises & Offline-Ready**
+1. **100% Instalare locală & Offline-Ready**
    - Server Node.js + Express + bază de date locală **SQLite** (`data/stocgest.db`, mod WAL).
    - Interfață web React compilată local, fără apeluri externe către CDN-uri, fonturi externe sau servicii cloud.
    - Backup consistent al bazei de date SQLite (`.db`) direct din panoul **Administrare**.
@@ -210,16 +210,16 @@ StocGest/
 │   └── src/
 │       ├── db/                # Schema bazei de date SQLite + date inițiale
 │       ├── middleware/        # Autentificare JWT locală + control acces pe roluri
-│       ├── routes/            # API REST: setup, auth, warehouses, persons, verifications, globalOptions, products, stock, dashboard, settings
-│       └── utils/             # Generator incremental coduri de bare + export CSV UTF-8 BOM
+│       ├── routes/            # API REST: setup, auth, warehouses, persons, verifications, globalOptions, products, stock, compliance, notifications, audit, dashboard, settings
+│       └── utils/             # Generator incremental coduri de bare, audit SHA-256, email SMTP + export Excel/CSV
 ├── client/                    # Frontend React + Vite + TypeScript + Tailwind CSS (Pastel + Night Mode)
 │   └── src/
 │       ├── components/        # BarcodeDisplay, LabelPrintModal, ProductFormModal, StockOperationModal, Layout
 │       ├── hooks/             # useBarcodeScanner (USB HID + Serial COM), useSoundFeedback (Web Audio offline)
-│       └── pages/             # SetupWizard (Installer), Login, Dashboard, Scanner, Gestiuni, Persoane, VerifierPortal, Produse, Generator, Opțiuni, Mișcări, Admin
+│       └── pages/             # SetupWizard (Installer), Login, Dashboard, Scanner, Gestiuni, Persoane, VerifierPortal, Compliance, Produse, Generator, Opțiuni, Mișcări, Audit, Admin
 ├── docs/screenshots/          # Capturi de ecran (Mod Zi & Mod Night)
 ├── data/                      # Director persistent pentru baza de date locală stocgest.db
-├── TUTORIAL_INSTALARE.md      # Ghid complet pas-cu-pas de instalare on-premises
+├── TUTORIAL_INSTALARE.md      # Ghid complet pas-cu-pas de instalare locală
 ├── Dockerfile                 # Build multi-stage Docker
 ├── docker-compose.yml         # Orchestrare Docker cu volum persistent ./data
 ├── start.sh                   # Script pornire rapidă Linux / macOS

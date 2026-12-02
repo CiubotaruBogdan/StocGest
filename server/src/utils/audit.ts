@@ -354,7 +354,7 @@ function classifyHttpAudit(req: Request, statusCode: number): ClassifiedRequest 
         summary: 'Descărcare backup complet al bazei de date SQLite (.db).',
       };
     }
-    if (fullPath === '/api/compliance/export-3112') {
+    if (fullPath === '/api/compliance/export/situatie-31-12' || fullPath === '/api/compliance/export-3112') {
       return {
         level: 'conformitate',
         severity: 'info',
@@ -363,6 +363,17 @@ function classifyHttpAudit(req: Request, statusCode: number): ClassifiedRequest 
         entityId: String(req.query?.year || ''),
         entityLabel: 'Situație 31.12 (.xlsx)',
         summary: `Export Excel oficial Situație informativă 31.12 (regim: ${String(req.query?.regime || 'serviciu')}, an: ${String(req.query?.year || '')}).`,
+      };
+    }
+    if (fullPath === '/api/stock/documents/export-xlsx') {
+      return {
+        level: 'operatii',
+        severity: 'info',
+        action: 'EXPORT_STOCK_DOCUMENT',
+        entityType: 'document',
+        entityId: String(req.query?.document_no || ''),
+        entityLabel: `Document stoc ${String(req.query?.document_no || '(.xlsx)')}`.trim(),
+        summary: `Export Excel document oficial de stoc (${String(req.query?.document_no || 'toate pozițiile')}).`,
       };
     }
     if (fullPath === '/api/compliance/amortization/casare/excel') {
