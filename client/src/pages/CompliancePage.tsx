@@ -17,10 +17,12 @@ import {
   X,
   FileText,
   Search,
+  Calculator,
 } from 'lucide-react';
 import { apiFetch, downloadFile } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { AmortizationCasareSection } from '../components/AmortizationCasareSection';
 import {
   ComplianceAlertsResponse,
   DamageCase,
@@ -34,7 +36,7 @@ import {
   WarehouseHandover,
 } from '../types';
 
-type TabKey = 'alerts' | 'serials' | 'inventories' | 'handovers' | 'disposals' | 'damages';
+type TabKey = 'alerts' | 'amortization' | 'serials' | 'inventories' | 'handovers' | 'disposals' | 'damages';
 
 interface CompliancePageProps {
   warehouses: Warehouse[];
@@ -914,6 +916,7 @@ ${dossier.damages.length === 0 ? '<p>Nu au fost constatate diferențe sau pagube
 
   const tabs: Array<{ id: TabKey; label: string; icon: React.ReactNode; count?: number }> = [
     { id: 'alerts', label: 'Calendar & export 31.12', icon: <CalendarClock className="w-4 h-4" /> },
+    { id: 'amortization', label: 'Amortizare & casare (HG 2139)', icon: <Calculator className="w-4 h-4" /> },
     { id: 'serials', label: 'Serii individuale', icon: <Barcode className="w-4 h-4" />, count: serials.length },
     { id: 'inventories', label: 'Inventariere Fi.-12', icon: <ClipboardList className="w-4 h-4" />, count: inventories.length },
     { id: 'handovers', label: 'Predare-primire & garanții', icon: <ArrowLeftRight className="w-4 h-4" />, count: handovers.length },
@@ -997,6 +1000,17 @@ ${dossier.damages.length === 0 ? '<p>Nu au fost constatate diferențe sau pagube
       {loading && !alerts ? (
         <div className="card p-8 text-center text-xs text-slate-400">Se încarcă modulele de conformitate MApN...</div>
       ) : null}
+
+      {/* ===================== TAB: AMORTIZARE & CASARE (HG 2139/2004) ===================== */}
+      {activeTab === 'amortization' && (
+        <AmortizationCasareSection
+          warehouses={warehouses}
+          onProposalsCreated={() => {
+            loadAll();
+            onRefreshCore();
+          }}
+        />
+      )}
 
       {/* ===================== TAB 1: CALENDAR & ALERTE ===================== */}
       {activeTab === 'alerts' && alerts && (

@@ -147,6 +147,9 @@ export interface Product {
   required_qty?: number;
   expiry_date?: string;
   metrology_due_date?: string;
+  classification_code?: string;
+  depreciation_years?: number;
+  commissioning_date?: string;
   total_quantity: number;
   total_value: number;
   has_low_stock: boolean;
@@ -614,3 +617,103 @@ export type AppPage =
   | 'options'
   | 'movements'
   | 'admin';
+
+export interface DepreciationNomenclatureItem {
+  id: number;
+  code: string;
+  group_no: 1 | 2 | 3 | 4;
+  name: string;
+  min_years: number;
+  max_years: number;
+  default_years: number;
+  source_norm: string;
+  notes: string;
+  is_custom: number;
+}
+
+export interface AmortizationItem {
+  item_key: string;
+  source_type: 'serial' | 'lot';
+  product_id: number;
+  serial_id: number | null;
+  product_name: string;
+  barcode: string;
+  serial_number: string;
+  inventory_number: string;
+  warehouse_id: number | null;
+  warehouse_code: string;
+  warehouse_name: string;
+  person_name: string;
+  accounting_category: string;
+  quality_status: string;
+  classification_code: string;
+  nomenclature_name: string;
+  group_no: number | null;
+  min_years: number;
+  max_years: number;
+  source_norm: string;
+  depreciation_years: number;
+  total_months: number;
+  commissioning_date: string;
+  depreciation_end_date: string;
+  months_elapsed: number;
+  months_remaining: number;
+  months_overdue: number;
+  depreciation_percent: number;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  inventory_value: number;
+  monthly_depreciation: number;
+  accumulated_depreciation: number;
+  remaining_value: number;
+  status: 'eligibil_casare' | 'aproape_amortizat' | 'in_amortizare' | 'neincadrat';
+  has_open_disposal: boolean;
+}
+
+export interface TableColumnConfig {
+  key: string;
+  label: string;
+  visible: boolean;
+  defaultLabel?: string;
+}
+
+export interface SavedTableView {
+  id: number;
+  table_key: string;
+  view_name: string;
+  is_default: boolean;
+  columns: TableColumnConfig[];
+}
+
+export interface AppNotification {
+  id: number;
+  category: string;
+  severity: 'info' | 'success' | 'warning' | 'danger';
+  title: string;
+  message: string;
+  link: string;
+  is_read: number;
+  email_sent: number;
+  created_at: string;
+}
+
+export interface NotificationCategoryMeta {
+  key: string;
+  label: string;
+  description: string;
+  default_in_app: boolean;
+  default_email: boolean;
+}
+
+export type NotificationPrefsMap = Record<string, { in_app: boolean; email: boolean }>;
+
+export interface EmailLogItem {
+  id: number;
+  to_email: string;
+  subject: string;
+  template: string;
+  status: 'sent' | 'failed' | 'skipped' | 'skipped_disabled';
+  error_message?: string;
+  created_at: string;
+}

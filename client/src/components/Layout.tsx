@@ -20,6 +20,7 @@ import { AppPage } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { ThemeToggleButton } from './ThemeToggleButton';
+import { NotificationBell } from './NotificationBell';
 
 interface LayoutProps {
   activePage: AppPage;
@@ -161,7 +162,7 @@ export const Layout: React.FC<LayoutProps> = ({
             StocGest
           </div>
           <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            Gestiune stocuri v2.0.0
+            Gestiune stocuri v2.1.0
           </div>
         </div>
       </div>
@@ -285,6 +286,7 @@ export const Layout: React.FC<LayoutProps> = ({
               {scannerActive ? 'Cititor activ' : 'Manual'}
             </span>
           </form>
+          <NotificationBell onNavigate={onNavigate} />
           <ThemeToggleButton />
         </header>
 

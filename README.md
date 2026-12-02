@@ -1,6 +1,7 @@
 # StocGest · Platformă de gestiune a stocurilor (`v2.0.0`)
+# StocGest · Platformă de gestiune a stocurilor (`v2.1.0`)
 
-**StocGest v2.0.0** este o aplicație web self-hosted (instalare locală, fără dependențe cloud sau CDN extern) dedicată gestionării stocurilor într-o instituție sau unitate militară. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare cu 6 roluri instituționale și separare strictă a atribuțiilor, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare & etichete, produse configurabile, gestiune pe persoană și conformitate integrală cu legislația MApN.
+**StocGest v2.1.0** este o aplicație web cu instalare locală dedicată gestionării stocurilor într-o instituție sau unitate militară. Funcționează integral în rețeaua locală (LAN / intranet) cu bază de date locală **SQLite** (mod WAL), autentificare cu 6 roluri instituționale și separare strictă a atribuțiilor, suport nativ pentru cititoare de coduri de bare, generator incremental de coduri de bare și etichete, produse configurabile cu **Custom View**, gestiune pe persoană, conformitate integrală cu legislația MApN, **situație echipamente amortizate eligibile pentru casare (HG nr. 2139/2004)**, **transferuri prin documente și fișiere Excel/CSV**, **editare completă utilizatori + email SMTP** și **notificări personalizabile la nivel de cont**.
 
 > **Ghid pas-cu-pas de instalare:** Consultați **[TUTORIAL_INSTALARE.md](./TUTORIAL_INSTALARE.md)** pentru instrucțiuni complete pe **Docker Compose**, **Ubuntu / Debian Linux (`systemd`)**, **Windows / Windows Server**, publicare în rețea LAN cu **Nginx + HTTPS**, configurare scanner USB / COM și backup automat.
 
@@ -31,6 +32,18 @@
 | Șabloane documente M.256/2024 (`v2.0.0`) | Verificator automat componente & integritate sistem (`v2.0.0`) |
 |---|---|
 | ![Șabloane documente M.256/2024](docs/screenshots/11-sabloane-m256-v20.png) | ![Verificator componente sistem](docs/screenshots/12-verificator-sistem-v20.png) |
+
+| Situație echipamente pentru casare · HG 2139/2004 (`v2.1.0`) | Catalog produse · Custom View capete de coloană (`v2.1.0`) |
+|---|---|
+| ![Situație echipamente casare HG 2139](docs/screenshots/13-amortizare-casare-v21.png) | ![Custom View catalog produse](docs/screenshots/14-custom-view-produse-v21.png) |
+
+| Transfer și operațiuni prin documente și fișiere `.xlsx`/`.csv` (`v2.1.0`) | Administrare utilizatori · Editare detalii și resetare parolă (`v2.1.0`) |
+|---|---|
+| ![Transfer prin documente și fișiere](docs/screenshots/15-transfer-documente-v21.png) | ![Editare utilizator și resetare parolă](docs/screenshots/16-admin-reset-parola-v21.png) |
+
+| Configurare Email SMTP & Jurnal emailuri tranzacționale (`v2.1.0`) | Sistem de notificări · Preferințe personalizabile per cont (`v2.1.0`) |
+|---|---|
+| ![Configurare Email SMTP și jurnal](docs/screenshots/17-admin-smtp-jurnal-v21.png) | ![Preferințe notificări ale contului](docs/screenshots/18-notificari-preferinte-v21.png) |
 
 ---
 
@@ -121,6 +134,13 @@
    - **Fișă individuală de echipare M.87/2009 & status misiune/detașare**: marcare *Misiune externă (> 60 zile)* / *Detașat* pe personal și fișă individuală printabilă conform M.87/2009.
    - **Șabloane documente M.256/2024**: configurare eșalon superior, funcție și nume comandant, șef logistică/S4, contabil șef și notă de subsol propagate automat în Excel 31.12 și documentele tipărite.
    - **Verificator automat componente și integritate sistem**: diagnostic live din panoul **Administrare → Sistem și backup** pentru SQLite WAL + integritate + chei străine, runtime Node.js, ExcelJS, director stocare/outbox, pachet web SPA, separarea atribuțiilor M.25/2012 și modul de notificare email.
+
+13. **Pachet Complet `v2.1.0` · Amortizare HG 2139/2004, Custom View, Transfer prin Fișiere, SMTP & Notificări**
+   - **Situație echipamente ce pot fi casate & Nomenclator oficial HG nr. 2139/2004 (500 poziții)**: calcul automat de amortizare liniară (OG nr. 81/2003) pe exemplare serializate și loturi, integrare completă a Catalogului oficial privind clasificarea și duratele normale de funcționare (**Grupele 1, 2, 3** din HG nr. 2139/2004 + norme M.87/2009), filtre după dată de referință, status (`Eligibil casare 100%`, `Expiră în 12 luni`, `În curs de amortizare`, `Neîncadrat`), gestiune și grupă, export nativ **Excel `.xlsx` (2 foi cu antete M.256/2024)**, tipărire A4 și trimitere în lot direct în fluxul oficial de casare M.207/2021.
+   - **Custom View la Catalog produse**: toate capetele de coloană din catalog sunt complet customizabile (etichetă text editabilă, activare/ascundere coloane, reordonare sus/jos, salvare și gestionare vederi multiple per cont, export CSV care respectă exact coloanele și capetele de coloană ale vederii active).
+   - **Transfer și operațiuni de stoc prin documente oficiale și fișiere (`.xlsx`/`.csv`)**: modal dedicat în **Istoric mișcări** pentru **Bon de transfer**, **BPTR**, **Proces-verbal predare-primire (gestiune/persoană)**, **Bon de consum** și **NIR** multi-produs, cu descărcare șablon `.xlsx` (gol sau pre-populat cu stocul gestiunii), import și validare automată din `.xlsx`/`.csv`, execuție atomică (respectând regulile M.25/2012 și contrasemnarea), tipărire A4 și descărcare `.xlsx` pe fiecare document.
+   - **Editare completă detalii utilizatori, resetare parolă și Email SMTP (`nodemailer`)**: Administratorul poate edita orice câmp al unui cont (nume, username, email, departament, rol, status) și poate reseta parola (generator complex 14 caractere sau parolă manuală) cu trimitere automată prin SMTP; utilizatorii au flux self-service *„Ai uitat parola?”* pe ecranul de autentificare; în **Administrare → Setări instituție** există configurare completă SMTP (host, port, SSL/TLS/STARTTLS, credențiale, expeditor), buton **Trimite email de test** și **Jurnal emailuri tranzacționale**.
+   - **Sistem de notificări (in-app + email SMTP) cu customizare la nivel de cont**: clopoțel de notificări în bara de sus cu badge necitite, sincronizare automată alerte (stoc minim, scadențe metrologie/valabilitate, echipamente amortizate eligibile casare, cereri conturi noi) și panou **Preferințe notificări ale contului** cu comutare independentă *Aplicație* / *Email* pe 8 categorii distincte.
 
 ---
 

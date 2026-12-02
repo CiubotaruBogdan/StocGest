@@ -982,25 +982,26 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
       UPDATE products
       SET nato_class = ?, accounting_category = ?, regime = ?, quality_status = ?,
           is_serialized = ?, norm_lifespan_months = ?, required_qty = ?,
-          expiry_date = ?, metrology_due_date = ?
+          expiry_date = ?, metrology_due_date = ?,
+          classification_code = ?, depreciation_years = ?, commissioning_date = ?
       WHERE id = ?
     `);
     const mapnBySku: Record<
       string,
-      [string, string, string, string, number, number, number, string, string]
+      [string, string, string, string, number, number, number, string, string, string, number, string]
     > = {
-      'CIS-RAD-01': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 72, 24, '', fmtDate(28)],
-      'CIS-LTP-14': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 48, 16, '', ''],
-      'INT-CSC-3A': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 60, 50, '', ''],
-      'INT-VST-ML': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 48, 45, '', ''],
-      'INT-RAN-65': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 36, 60, '', ''],
-      'CIS-BIN-10': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 96, 18, '', fmtDate(35)],
-      'TEH-GEN-35': ['CLASA_IV', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 96, 8, '', fmtDate(18)],
-      'CAZ-CRT-10': ['CLASA_IV', 'mijloc_fix', 'stoc', 'in_folosinta', 0, 120, 10, '', ''],
-      'TEH-TRS-108': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 36, 12, '', ''],
-      'INT-LNT-12': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 24, 45, '', ''],
-      'SM-PAP-A4': ['CLASA_II', 'consumabil', 'serviciu', 'nou', 0, 0, 80, '', ''],
-      'TEH-PSI-P6': ['CLASA_IV', 'obiect_inventar', 'serviciu', 'nou', 0, 24, 30, fmtDate(32), fmtDate(22)],
+      'CIS-RAD-01': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 48, 24, '', fmtDate(28), '3.2.2', 4, '2023-03-10'],
+      'CIS-LTP-14': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 36, 16, '', '', '2.2.9', 3, '2024-02-15'],
+      'INT-CSC-3A': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 60, 50, '', '', 'M87.1', 5, '2021-01-15'],
+      'INT-VST-ML': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 60, 45, '', '', 'M87.1', 5, '2023-05-01'],
+      'INT-RAN-65': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 48, 60, '', '', 'M87.2', 4, '2023-06-01'],
+      'CIS-BIN-10': ['CLASA_II', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 96, 18, '', fmtDate(35), '2.2.1.1', 8, '2020-09-01'],
+      'TEH-GEN-35': ['CLASA_IV', 'mijloc_fix', 'serviciu', 'in_folosinta', 1, 96, 8, '', fmtDate(18), '2.1.16.6', 8, '2018-04-10'],
+      'CAZ-CRT-10': ['CLASA_IV', 'mijloc_fix', 'stoc', 'in_folosinta', 0, 96, 10, '', '', '3.4', 8, '2017-03-01'],
+      'TEH-TRS-108': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 36, 12, '', '', '', 0, ''],
+      'INT-LNT-12': ['CLASA_II', 'obiect_inventar', 'serviciu', 'nou', 0, 36, 45, '', '', 'M87.4', 3, '2022-09-10'],
+      'SM-PAP-A4': ['CLASA_II', 'consumabil', 'serviciu', 'nou', 0, 0, 80, '', '', '', 0, ''],
+      'TEH-PSI-P6': ['CLASA_IV', 'obiect_inventar', 'serviciu', 'nou', 0, 36, 30, fmtDate(32), fmtDate(22), '3.3.4', 12, '2022-04-01'],
     };
     for (const [sku, vals] of Object.entries(mapnBySku)) {
       const pid = prodIdsBySku[sku];
@@ -1018,7 +1019,7 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
       68,
       actorAdminId
     ).lastInsertRowid as number;
-    updProdMapn.run('CLASA_I', 'stoc_rezerva', 'stoc', 'nou', 0, 0, 200, fmtDate(42), '', pRatii);
+    updProdMapn.run('CLASA_I', 'stoc_rezerva', 'stoc', 'nou', 0, 0, 200, fmtDate(42), '', '', 0, '', pRatii);
     insStock.run(pRatii, wCaz, 160, 50, 'Depozit C2 · Zona Rații');
     summary.products++;
     summary.stock_levels++;
@@ -1033,7 +1034,7 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
       420,
       actorAdminId
     ).lastInsertRowid as number;
-    updProdMapn.run('CLASA_III', 'consumabil', 'serviciu', 'nou', 0, 0, 15, fmtDate(55), '', pUlei);
+    updProdMapn.run('CLASA_III', 'consumabil', 'serviciu', 'nou', 0, 0, 15, fmtDate(55), '', '', 0, '', pUlei);
     insStock.run(pUlei, wTeh, 12, 4, 'Hala T1 · Raft CL');
     summary.products++;
     summary.stock_levels++;
@@ -1052,11 +1053,13 @@ export function importMilitaryTestData(actorAdminId: number): MilitaryImportSumm
     const serialData: Array<[number | undefined, string, string, string, number | null, number | null, string, string, string, string, string]> = [
       [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-001', 'INV-UM-102', 'SER-UM01482-001', wCis, per1, 'in_folosinta', 'serviciu', '2025-03-10', fmtDate(28), 'În folosință Stat Major'],
       [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-002', 'INV-UM-109A', 'SER-UM01482-002', wCis, per3, 'in_folosinta', 'serviciu', '2025-03-10', fmtDate(120), 'Pluton Comunicații'],
-      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-003', 'INV-UM-112', 'SER-UM01482-003', wCis, per5, 'in_folosinta', 'serviciu', '2025-04-01', fmtDate(150), 'Operator teren'],
-      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-004', 'INV-UM-118', 'SER-UM01482-004', wCis, null, 'necesita_reparatii', 'serviciu', '2022-06-15', fmtDate(-12), 'Modul antenă defect, necesită atelier CIS'],
+      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-003', 'INV-UM-112', 'SER-UM01482-003', wCis, per5, 'in_folosinta', 'serviciu', '2023-04-01', fmtDate(150), 'Operator teren (expiră în 2027)'],
+      [prodIdsBySku['CIS-RAD-01'], 'SN-RF-7800-004', 'INV-UM-118', 'SER-UM01482-004', wCis, null, 'necesita_reparatii', 'serviciu', '2021-06-15', fmtDate(-12), 'Modul antenă defect, durată 3.2.2 depășită'],
       [prodIdsBySku['CIS-LTP-14'], 'SN-TB-CF54-101', 'INV-UM-101', 'SER-UM01482-005', wCis, per1, 'in_folosinta', 'serviciu', '2025-02-15', '', 'Stat Major'],
-      [prodIdsBySku['CIS-LTP-14'], 'SN-TB-CF54-102', 'INV-UM-108', 'SER-UM01482-006', wCis, per3, 'in_folosinta', 'serviciu', '2025-02-15', '', 'Configurare rețele'],
+      [prodIdsBySku['CIS-LTP-14'], 'SN-TB-CF54-102', 'INV-UM-108', 'SER-UM01482-006', wCis, per3, 'in_folosinta', 'serviciu', '2024-02-15', '', 'Configurare rețele (expiră în 2027)'],
+      [prodIdsBySku['CIS-LTP-14'], 'SN-TB-CF54-099', 'INV-UM-099', 'SER-UM01482-009', wCis, null, 'necesita_reparatii', 'serviciu', '2021-04-10', '', 'Placă de bază uzată, amortizare 2.2.9 integrală'],
       [prodIdsBySku['CIS-BIN-10'], 'SN-IOR-1042-09', 'INV-UM-107', 'SER-UM01482-007', wCis, per2, 'in_folosinta', 'serviciu', '2024-09-01', fmtDate(35), 'Militar în misiune externă'],
+      [prodIdsBySku['CIS-BIN-10'], 'SN-IOR-1042-02', 'INV-UM-052', 'SER-UM01482-010', wCis, null, 'in_folosinta', 'serviciu', '2017-08-20', fmtDate(-45), 'Optică decolimată, durată normală 2.2.1.1 depășită'],
       [prodIdsBySku['TEH-GEN-35'], 'SN-HND-3500-04', 'INV-UM-204', 'SER-UM01482-008', wTeh, null, 'propus_declasare', 'serviciu', '2017-05-20', fmtDate(-30), 'Resursă motoare epuizată, propus declasare M.92/2013'],
     ];
     let sGenId: number | null = null;

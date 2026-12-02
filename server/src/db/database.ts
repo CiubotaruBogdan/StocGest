@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import { config } from '../config';
+import hg2139Catalog from './hg2139Catalog.json';
 
 const dbDir = path.dirname(config.dbPath);
 if (!fs.existsSync(dbDir)) {
@@ -571,6 +572,85 @@ export function initDatabase(): void {
   ensureColumn('persons', 'mission_status', "TEXT NOT NULL DEFAULT 'prezent'");
   ensureColumn('persons', 'mission_details', "TEXT NOT NULL DEFAULT ''");
 
+  // Safe v2.1.0 migrations: HG 2139/2004 amortization, nomenclature & custom table views
+  ensureColumn('products', 'classification_code', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('products', 'depreciation_years', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('products', 'commissioning_date', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('product_serial_units', 'classification_code', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('product_serial_units', 'depreciation_years', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('product_serial_units', 'acquisition_value', 'REAL');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS depreciation_nomenclature (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      group_no INTEGER NOT NULL DEFAULT 2 CHECK (group_no IN (1, 2, 3, 4)),
+      name TEXT NOT NULL,
+      min_years INTEGER NOT NULL DEFAULT 1,
+      max_years INTEGER NOT NULL DEFAULT 1,
+      default_years INTEGER NOT NULL DEFAULT 1,
+      source_norm TEXT NOT NULL DEFAULT 'HG 2139/2004',
+      notes TEXT NOT NULL DEFAULT '',
+      is_custom INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_depreciation_nom_group ON depreciation_nomenclature(group_no, code);
+
+    CREATE TABLE IF NOT EXISTS user_table_views (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      table_key TEXT NOT NULL DEFAULT 'products',
+      view_name TEXT NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      columns_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_table_views_user ON user_table_views(user_id, table_key);
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category TEXT NOT NULL DEFAULT 'system',
+      severity TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info', 'success', 'warning', 'danger')),
+      title TEXT NOT NULL,
+      message TEXT NOT NULL DEFAULT '',
+      link TEXT NOT NULL DEFAULT '',
+      is_read INTEGER NOT NULL DEFAULT 0,
+      email_sent INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, id DESC);
+
+    CREATE TABLE IF NOT EXISTS user_notification_prefs (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      prefs_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_pwd_reset_user ON password_reset_tokens(user_id, expires_at);
+
+    CREATE TABLE IF NOT EXISTS email_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      to_email TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      template TEXT NOT NULL DEFAULT 'generic',
+      status TEXT NOT NULL DEFAULT 'sent',
+      error_message TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  seedDepreciationNomenclature();
+
   // If an existing database already has an approved admin, default setup_completed to 'true'; otherwise create initial admin/admin with mandatory password change and trigger installer
   const existingAdmin = db
     .prepare("SELECT id FROM users WHERE role = 'administrator' AND status = 'approved' LIMIT 1")
@@ -608,6 +688,15 @@ export function initDatabase(): void {
     doc_logistics_chief: '',
     doc_chief_accountant: '',
     doc_footer_note: 'Document generat conform Ordin M.256/2024 și Normelor Fi.-12 (M.Of. 769/2025).',
+    smtp_enabled: 'false',
+    smtp_host: '',
+    smtp_port: '587',
+    smtp_secure: 'false',
+    smtp_user: '',
+    smtp_pass: '',
+    smtp_from_email: '',
+    smtp_from_name: 'StocGest | Notificări',
+    app_public_url: '',
   };
 
   const insertSetting = db.prepare(
@@ -637,4 +726,42 @@ export function getAllSettings(): Record<string, string> {
     result[r.key] = r.value;
   }
   return result;
+}
+
+export function seedDepreciationNomenclature(): number {
+  const count = (
+    db.prepare('SELECT COUNT(*) as c FROM depreciation_nomenclature').get() as { c: number }
+  ).c;
+  if (count > 0) return count;
+
+  const ins = db.prepare(
+    `INSERT OR IGNORE INTO depreciation_nomenclature
+     (code, group_no, name, min_years, max_years, default_years, source_norm, notes, is_custom)
+     VALUES (?, ?, ?, ?, ?, ?, ?, '', 0)`
+  );
+  const tx = db.transaction(() => {
+    for (const item of hg2139Catalog as Array<{
+      code: string;
+      group_no: number;
+      name: string;
+      min_years: number;
+      max_years: number;
+      default_years: number;
+      source_norm: string;
+    }>) {
+      ins.run(
+        item.code,
+        item.group_no,
+        item.name,
+        item.min_years,
+        item.max_years,
+        item.default_years,
+        item.source_norm || 'HG 2139/2004'
+      );
+    }
+  });
+  tx();
+  return (
+    db.prepare('SELECT COUNT(*) as c FROM depreciation_nomenclature').get() as { c: number }
+  ).c;
 }

@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { db, getSetting } from '../db/database';
+import ExcelJS from 'exceljs';
+import { db, getAllSettings, getSetting } from '../db/database';
 import { authenticate, requireRole } from '../middleware/auth';
 import { toCsv } from '../utils/csv';
+import { createNotificationForUsers } from '../utils/mailAndNotify';
 
 const router = Router();
 
@@ -10,6 +12,8 @@ const DOC_PREFIX_MAP: Record<string, string> = {
   NIR: 'NIR',
   BON_CONSUM: 'BC',
   BPTR: 'BPTR',
+  TRANSFER: 'BT',
+  PREDARE_PRIMIRE: 'PP',
   PV_INVENTAR: 'PVI',
   STORNO: 'STORNO',
 };
@@ -954,6 +958,761 @@ router.get('/movements/export/csv', authenticate, (req: Request, res: Response) 
     `attachment; filename="stocgest-miscari-${new Date().toISOString().slice(0, 10)}.csv"`
   );
   res.send(csv);
+});
+
+// ============================================================================
+// TRANSFER ȘI OPERAȚIUNI PRIN DOCUMENTE OFICIALE & FIȘIERE (XLSX / CSV)
+// Bon de transfer, BPTR, PV Predare-Primire, Bon de consum, NIR
+// ============================================================================
+
+const DOC_TITLE_MAP: Record<string, string> = {
+  TRANSFER: 'BON DE TRANSFER ÎNTRE GESTIUNI',
+  BPTR: 'BON DE PREDARE, TRANSFER, RESTITUIRE (BPTR)',
+  PREDARE_PRIMIRE: 'PROCES-VERBAL / BON DE PREDARE-PRIMIRE',
+  BON_CONSUM: 'BON DE CONSUM / IEȘIRE DIN GESTIUNE',
+  NIR: 'NOTĂ DE INTRARE-RECEPȚIE (NIR)',
+};
+
+router.get('/documents/template', authenticate, async (req: Request, res: Response) => {
+  const docType = String(req.query.doc_type || 'BPTR').toUpperCase();
+  const warehouseId = req.query.warehouse_id ? Number(req.query.warehouse_id) : null;
+  const includeStock = req.query.include_stock === '1' || req.query.include_stock === 'true';
+  const title = DOC_TITLE_MAP[docType] || 'BON DE TRANSFER / PREDARE-PRIMIRE';
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'StocGest v2.1.0';
+  const ws = wb.addWorksheet('Document Transfer', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+  ws.columns = [
+    { width: 22 },
+    { width: 16 },
+    { width: 34 },
+    { width: 12 },
+    { width: 10 },
+    { width: 16 },
+    { width: 18 },
+    { width: 28 },
+  ];
+
+  const fontBold = { name: 'Times New Roman', size: 10, bold: true };
+  const fontBase = { name: 'Times New Roman', size: 10 };
+  const border: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin' },
+    left: { style: 'thin' },
+    bottom: { style: 'thin' },
+    right: { style: 'thin' },
+  };
+
+  ws.mergeCells('A1:H1');
+  ws.getCell('A1').value = title;
+  ws.getCell('A1').font = { name: 'Times New Roman', size: 13, bold: true };
+  ws.getCell('A1').alignment = { horizontal: 'center' };
+
+  ws.getCell('A2').value = 'Tip document:';
+  ws.getCell('A2').font = fontBold;
+  ws.getCell('B2').value = docType;
+  ws.getCell('B2').font = fontBase;
+  ws.getCell('C2').value = 'Completați coloana Cantitate (>0) pentru produsele transferate și încărcați fișierul în StocGest.';
+  ws.getCell('C2').font = { name: 'Times New Roman', size: 9, italic: true };
+
+  const headerRow = ws.getRow(4);
+  ['Cod de bare', 'SKU', 'Denumire produs', 'Cantitate', 'U.M.', 'Nr. inventar', 'Locație raft', 'Observații'].forEach(
+    (h, idx) => {
+      const c = headerRow.getCell(idx + 1);
+      c.value = h;
+      c.font = fontBold;
+      c.border = border;
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+  );
+  headerRow.height = 24;
+
+  let sampleRows: Array<{ barcode: string; sku: string; name: string; qty: number; unit: string; shelf: string }> = [];
+  if (includeStock && warehouseId) {
+    const rows = db
+      .prepare(
+        `SELECT p.barcode, p.sku, p.name, p.unit, sl.quantity, sl.shelf_location
+         FROM stock_levels sl
+         JOIN products p ON p.id = sl.product_id
+         WHERE sl.warehouse_id = ? AND sl.quantity > 0 AND p.is_active = 1
+         ORDER BY p.name ASC LIMIT 50`
+      )
+      .all(warehouseId) as Array<Record<string, unknown>>;
+    sampleRows = rows.map((r) => ({
+      barcode: String(r.barcode || ''),
+      sku: String(r.sku || ''),
+      name: String(r.name || ''),
+      qty: Math.min(1, Number(r.quantity || 1)),
+      unit: String(r.unit || 'buc'),
+      shelf: String(r.shelf_location || ''),
+    }));
+  } else {
+    const rows = db
+      .prepare('SELECT barcode, sku, name, unit FROM products WHERE is_active = 1 ORDER BY id ASC LIMIT 5')
+      .all() as Array<Record<string, unknown>>;
+    sampleRows = rows.map((r) => ({
+      barcode: String(r.barcode || ''),
+      sku: String(r.sku || ''),
+      name: String(r.name || ''),
+      qty: 1,
+      unit: String(r.unit || 'buc'),
+      shelf: '',
+    }));
+  }
+
+  sampleRows.forEach((s, idx) => {
+    const row = ws.getRow(5 + idx);
+    row.values = [s.barcode, s.sku, s.name, s.qty, s.unit, '', s.shelf, ''];
+    for (let c = 1; c <= 8; c++) {
+      row.getCell(c).font = fontBase;
+      row.getCell(c).border = border;
+    }
+  });
+
+  const fname = `sablon_${docType.toLowerCase()}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+  await wb.xlsx.write(res);
+  res.end();
+});
+
+function parseCsvLine(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === sep && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+router.post(
+  '/documents/parse-file',
+  authenticate,
+  requireRole('administrator', 'gestionar'),
+  async (req: Request, res: Response) => {
+    const filename = String(req.body?.filename || '').toLowerCase();
+    const contentBase64 = String(req.body?.content_base64 || '');
+    const fromWarehouseId = req.body?.from_warehouse_id ? Number(req.body.from_warehouse_id) : null;
+
+    if (!contentBase64) {
+      res.status(400).json({ error: 'Fișierul lipsește.' });
+      return;
+    }
+
+    const buf = Buffer.from(contentBase64, 'base64');
+    const rawRows: string[][] = [];
+    let detectedDocType = '';
+
+    try {
+      if (filename.endsWith('.xlsx') || filename.endsWith('.xls')) {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buf as unknown as ArrayBuffer);
+        const ws = wb.worksheets[0];
+        if (!ws) {
+          res.status(400).json({ error: 'Fișierul Excel nu conține nicio foaie de calcul.' });
+          return;
+        }
+        ws.eachRow((row) => {
+          const vals: string[] = [];
+          row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+            const v = cell.text !== undefined ? String(cell.text).trim() : String(cell.value ?? '').trim();
+            vals[colNumber - 1] = v;
+          });
+          if (vals.some((v) => v && v.trim() !== '')) {
+            rawRows.push(vals.map((v) => (v || '').trim()));
+          }
+        });
+      } else {
+        const text = buf.toString('utf8').replace(/^\uFEFF/, '');
+        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        const firstLine = lines[0] || '';
+        const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+        for (const l of lines) {
+          rawRows.push(parseCsvLine(l, sep));
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Eroare la citirea fișierului.';
+      res.status(400).json({ error: `Nu s-a putut citi fișierul: ${msg}` });
+      return;
+    }
+
+    // Detect header row & doc type metadata
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(rawRows.length, 15); i++) {
+      const joined = rawRows[i].join(' ').toLowerCase();
+      if (joined.includes('tip document') && rawRows[i][1]) {
+        detectedDocType = rawRows[i][1].trim().toUpperCase();
+      }
+      if (
+        (joined.includes('cod') || joined.includes('barcode') || joined.includes('sku')) &&
+        (joined.includes('cant') || joined.includes('qty') || joined.includes('denumire') || joined.includes('produs'))
+      ) {
+        headerIdx = i;
+        break;
+      }
+    }
+    if (headerIdx === -1) headerIdx = 0;
+
+    const headers = rawRows[headerIdx].map((h) => h.toLowerCase());
+    const findCol = (keywords: string[]) => headers.findIndex((h) => keywords.some((k) => h.includes(k)));
+    const colBarcode = findCol(['cod de bare', 'cod bare', 'barcode', 'cod']);
+    const colSku = findCol(['sku', 'cod intern']);
+    const colName = findCol(['denumire', 'produs', 'echipament', 'name']);
+    const colQty = findCol(['cantitate', 'cant', 'qty']);
+    const colInvNo = findCol(['inventar', 'nr. inv', 'serie']);
+    const colShelf = findCol(['raft', 'loca', 'shelf']);
+    const colNotes = findCol(['observa', 'not', 'motiv']);
+
+    const dataRows = rawRows.slice(headerIdx + 1);
+    const allProducts = db
+      .prepare('SELECT id, barcode, sku, name, unit, unit_price FROM products WHERE is_active = 1')
+      .all() as Array<{ id: number; barcode: string; sku: string | null; name: string; unit: string; unit_price: number }>;
+
+    const byBarcode = new Map(allProducts.map((p) => [p.barcode.toLowerCase(), p]));
+    const bySku = new Map(allProducts.filter((p) => p.sku).map((p) => [String(p.sku).toLowerCase(), p]));
+    const byName = new Map(allProducts.map((p) => [p.name.toLowerCase(), p]));
+
+    const stockMap = new Map<number, number>();
+    if (fromWarehouseId) {
+      const sls = db
+        .prepare('SELECT product_id, quantity FROM stock_levels WHERE warehouse_id = ?')
+        .all(fromWarehouseId) as Array<{ product_id: number; quantity: number }>;
+      for (const s of sls) stockMap.set(s.product_id, Number(s.quantity));
+    }
+
+    const parsedRows = [];
+    for (let i = 0; i < dataRows.length; i++) {
+      const r = dataRows[i];
+      const bc = colBarcode >= 0 ? (r[colBarcode] || '').trim() : (r[0] || '').trim();
+      const sku = colSku >= 0 ? (r[colSku] || '').trim() : '';
+      const name = colName >= 0 ? (r[colName] || '').trim() : '';
+      const qtyRaw = colQty >= 0 ? (r[colQty] || '').replace(',', '.').trim() : '1';
+      const qty = Number(qtyRaw);
+      const invNo = colInvNo >= 0 ? (r[colInvNo] || '').trim() : '';
+      const shelf = colShelf >= 0 ? (r[colShelf] || '').trim() : '';
+      const notes = colNotes >= 0 ? (r[colNotes] || '').trim() : '';
+
+      if (!bc && !sku && !name) continue;
+      if (bc.toLowerCase().startsWith('total') || name.toLowerCase().startsWith('total')) continue;
+
+      const matched =
+        (bc ? byBarcode.get(bc.toLowerCase()) : undefined) ||
+        (sku ? bySku.get(sku.toLowerCase()) : undefined) ||
+        (name ? byName.get(name.toLowerCase()) : undefined);
+
+      const availableStock = matched && fromWarehouseId ? stockMap.get(matched.id) ?? 0 : null;
+      const errors: string[] = [];
+      if (!matched) errors.push('Produs negăsit în catalog după cod bare/SKU/denumire.');
+      if (!Number.isFinite(qty) || qty <= 0) errors.push('Cantitatea trebuie să fie > 0.');
+      if (matched && availableStock !== null && qty > availableStock) {
+        errors.push(`Stoc insuficient în gestiunea sursă (disponibil: ${availableStock}).`);
+      }
+
+      parsedRows.push({
+        row_index: i + 1,
+        input_barcode: bc,
+        input_sku: sku,
+        input_name: name,
+        product_id: matched ? matched.id : null,
+        barcode: matched ? matched.barcode : bc,
+        product_name: matched ? matched.name : name || bc,
+        unit: matched ? matched.unit : 'buc',
+        unit_price: matched ? matched.unit_price : 0,
+        quantity: Number.isFinite(qty) && qty > 0 ? qty : 0,
+        available_stock: availableStock,
+        inventory_number: invNo,
+        shelf_location: shelf,
+        notes,
+        valid: errors.length === 0,
+        errors,
+      });
+    }
+
+    res.json({
+      ok: true,
+      detected_doc_type: DOC_TITLE_MAP[detectedDocType] ? detectedDocType : null,
+      rows: parsedRows,
+      valid_count: parsedRows.filter((r) => r.valid).length,
+      error_count: parsedRows.filter((r) => !r.valid).length,
+    });
+  }
+);
+
+const docExecuteSchema = z.object({
+  doc_type: z.enum(['TRANSFER', 'BPTR', 'PREDARE_PRIMIRE', 'BON_CONSUM', 'NIR']),
+  from_warehouse_id: z.number().int().positive().nullable().optional(),
+  to_warehouse_id: z.number().int().positive().nullable().optional(),
+  to_person_id: z.number().int().positive().nullable().optional(),
+  document_no: z.string().trim().max(80).optional().default(''),
+  notes: z.string().trim().max(500).optional().default(''),
+  countersigned_by: z.string().trim().max(120).optional().default(''),
+  source_filename: z.string().trim().max(180).optional().default(''),
+  items: z
+    .array(
+      z.object({
+        product_id: z.number().int().positive(),
+        quantity: z.number().positive(),
+        inventory_number: z.string().trim().max(80).optional().default(''),
+        shelf_location: z.string().trim().max(80).optional().default(''),
+        notes: z.string().trim().max(300).optional().default(''),
+      })
+    )
+    .min(1, 'Adăugați cel puțin un produs în document.'),
+});
+
+router.post(
+  '/documents/execute',
+  authenticate,
+  requireRole('administrator', 'gestionar'),
+  async (req: Request, res: Response) => {
+    const parsed = docExecuteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Date document invalide.' });
+      return;
+    }
+    const d = parsed.data;
+    const allowNegative = getSetting('allow_negative_stock', 'false') === 'true';
+
+    if ((d.doc_type === 'TRANSFER' || d.doc_type === 'BPTR') && (!d.from_warehouse_id || !d.to_warehouse_id)) {
+      res.status(400).json({ error: 'Selectați atât gestiunea sursă, cât și gestiunea destinație.' });
+      return;
+    }
+    if ((d.doc_type === 'TRANSFER' || d.doc_type === 'BPTR') && d.from_warehouse_id === d.to_warehouse_id) {
+      res.status(400).json({ error: 'Gestiunea sursă și gestiunea destinație trebuie să fie diferite.' });
+      return;
+    }
+    if (d.doc_type === 'PREDARE_PRIMIRE' && !d.from_warehouse_id) {
+      res.status(400).json({ error: 'Selectați gestiunea care predă materialele.' });
+      return;
+    }
+    if (d.doc_type === 'PREDARE_PRIMIRE' && !d.to_warehouse_id && !d.to_person_id) {
+      res.status(400).json({ error: 'Selectați gestiunea primitoare sau persoana care primește materialele.' });
+      return;
+    }
+    if (d.doc_type === 'BON_CONSUM' && !d.from_warehouse_id) {
+      res.status(400).json({ error: 'Selectați gestiunea din care se efectuează ieșirea.' });
+      return;
+    }
+    if (d.doc_type === 'NIR' && !d.to_warehouse_id) {
+      res.status(400).json({ error: 'Selectați gestiunea în care intră produsele.' });
+      return;
+    }
+
+    // Check inventory freeze on involved warehouses
+    const checkWhIds = [d.from_warehouse_id, d.to_warehouse_id].filter(Boolean) as number[];
+    for (const whId of checkWhIds) {
+      const wh = db
+        .prepare('SELECT id, code, name, inventory_frozen FROM warehouses WHERE id = ?')
+        .get(whId) as { id: number; code: string; name: string; inventory_frozen: number } | undefined;
+      if (!wh) {
+        res.status(404).json({ error: 'Gestiunea selectată nu a fost găsită.' });
+        return;
+      }
+      if (wh.inventory_frozen) {
+        res.status(409).json({
+          error: `Gestiunea ${wh.code} (${wh.name}) este blocată (înghețată) pentru inventariere în curs (Fi.-12 art. 23).`,
+        });
+        return;
+      }
+      const handover = getActiveHandover(whId);
+      if (handover && !d.countersigned_by.trim()) {
+        res.status(409).json({
+          error: `Gestiunea ${wh.code} este în predare-primire (OZU ${handover.ozu_number}). Completați contrasemnătura primitorului (${handover.to_manager_name}).`,
+        });
+        return;
+      }
+    }
+
+    const refWhId = d.from_warehouse_id || d.to_warehouse_id || 0;
+    let finalDocNo = d.document_no.trim();
+    const executedItems: Array<Record<string, unknown>> = [];
+
+    try {
+      db.transaction(() => {
+        if (!finalDocNo) {
+          finalDocNo = allocateDocumentNo(refWhId, d.doc_type);
+        }
+        const extraNote = [d.notes, d.source_filename ? `Import fișier: ${d.source_filename}` : '']
+          .filter(Boolean)
+          .join(' | ');
+
+        for (const item of d.items) {
+          const prod = db
+            .prepare('SELECT id, barcode, sku, name, unit, unit_price FROM products WHERE id = ? AND is_active = 1')
+            .get(item.product_id) as
+            | { id: number; barcode: string; sku: string | null; name: string; unit: string; unit_price: number }
+            | undefined;
+          if (!prod) {
+            throw new Error(`Produsul cu ID ${item.product_id} nu există sau este inactiv.`);
+          }
+          const itemNote = [item.notes, extraNote].filter(Boolean).join(' | ');
+
+          if (d.doc_type === 'NIR') {
+            const sl = db
+              .prepare('SELECT id, quantity FROM stock_levels WHERE product_id = ? AND warehouse_id = ?')
+              .get(prod.id, d.to_warehouse_id!) as { id: number; quantity: number } | undefined;
+            const prevQty = sl ? Number(sl.quantity) : 0;
+            const nextQty = prevQty + item.quantity;
+            if (sl) {
+              db.prepare(
+                "UPDATE stock_levels SET quantity = ?, shelf_location = CASE WHEN ? != '' THEN ? ELSE shelf_location END, updated_at = datetime('now') WHERE id = ?"
+              ).run(nextQty, item.shelf_location, item.shelf_location, sl.id);
+            } else {
+              db.prepare(
+                'INSERT INTO stock_levels (product_id, warehouse_id, quantity, min_quantity, shelf_location) VALUES (?, ?, ?, 0, ?)'
+              ).run(prod.id, d.to_warehouse_id!, nextQty, item.shelf_location);
+            }
+            db.prepare(
+              `INSERT INTO stock_movements (movement_type, product_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, countersigned_by, notes, user_id)
+               VALUES ('IN', ?, ?, ?, ?, ?, ?, ?, 'NIR', ?, ?, ?)`
+            ).run(
+              prod.id,
+              d.to_warehouse_id!,
+              item.quantity,
+              prevQty,
+              nextQty,
+              prod.unit_price,
+              finalDocNo,
+              d.countersigned_by,
+              itemNote,
+              req.user!.id
+            );
+          } else if (d.doc_type === 'BON_CONSUM') {
+            const sl = db
+              .prepare('SELECT id, quantity FROM stock_levels WHERE product_id = ? AND warehouse_id = ?')
+              .get(prod.id, d.from_warehouse_id!) as { id: number; quantity: number } | undefined;
+            const prevQty = sl ? Number(sl.quantity) : 0;
+            if (!allowNegative && prevQty < item.quantity) {
+              throw new Error(`Stoc insuficient pentru „${prod.name}” (disponibil ${prevQty}, solicitat ${item.quantity}).`);
+            }
+            const nextQty = prevQty - item.quantity;
+            if (sl) {
+              db.prepare("UPDATE stock_levels SET quantity = ?, updated_at = datetime('now') WHERE id = ?").run(nextQty, sl.id);
+            } else {
+              db.prepare('INSERT INTO stock_levels (product_id, warehouse_id, quantity, min_quantity) VALUES (?, ?, ?, 0)').run(
+                prod.id,
+                d.from_warehouse_id!,
+                nextQty
+              );
+            }
+            db.prepare(
+              `INSERT INTO stock_movements (movement_type, product_id, from_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, countersigned_by, notes, user_id)
+               VALUES ('OUT', ?, ?, ?, ?, ?, ?, ?, 'BON_CONSUM', ?, ?, ?)`
+            ).run(
+              prod.id,
+              d.from_warehouse_id!,
+              item.quantity,
+              prevQty,
+              nextQty,
+              prod.unit_price,
+              finalDocNo,
+              d.countersigned_by,
+              itemNote,
+              req.user!.id
+            );
+          } else if (d.doc_type === 'PREDARE_PRIMIRE' && d.to_person_id) {
+            const person = db.prepare('SELECT id, full_name FROM persons WHERE id = ?').get(d.to_person_id) as
+              | { id: number; full_name: string }
+              | undefined;
+            if (!person) throw new Error('Persoana destinatară nu a fost găsită.');
+            const sl = db
+              .prepare('SELECT id, quantity FROM stock_levels WHERE product_id = ? AND warehouse_id = ?')
+              .get(prod.id, d.from_warehouse_id!) as { id: number; quantity: number } | undefined;
+            const prevQty = sl ? Number(sl.quantity) : 0;
+            if (!allowNegative && prevQty < item.quantity) {
+              throw new Error(`Stoc insuficient pentru „${prod.name}” (disponibil ${prevQty}, solicitat ${item.quantity}).`);
+            }
+            const nextQty = prevQty - item.quantity;
+            if (sl) {
+              db.prepare("UPDATE stock_levels SET quantity = ?, updated_at = datetime('now') WHERE id = ?").run(nextQty, sl.id);
+            } else {
+              db.prepare('INSERT INTO stock_levels (product_id, warehouse_id, quantity, min_quantity) VALUES (?, ?, ?, 0)').run(
+                prod.id,
+                d.from_warehouse_id!,
+                nextQty
+              );
+            }
+            db.prepare(
+              `INSERT INTO person_assignments (person_id, product_id, warehouse_id, quantity, inventory_number, condition_status, document_no, notes, status, assigned_by)
+               VALUES (?, ?, ?, ?, ?, 'Bună', ?, ?, 'active', ?)`
+            ).run(
+              person.id,
+              prod.id,
+              d.from_warehouse_id!,
+              item.quantity,
+              item.inventory_number,
+              finalDocNo,
+              itemNote || `Predare-primire conform ${finalDocNo}`,
+              req.user!.id
+            );
+            db.prepare(
+              `INSERT INTO stock_movements (movement_type, product_id, from_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, countersigned_by, notes, user_id)
+               VALUES ('OUT', ?, ?, ?, ?, ?, ?, ?, 'PREDARE_PRIMIRE', ?, ?, ?)`
+            ).run(
+              prod.id,
+              d.from_warehouse_id!,
+              item.quantity,
+              prevQty,
+              nextQty,
+              prod.unit_price,
+              finalDocNo,
+              d.countersigned_by,
+              `Predare către ${person.full_name}${itemNote ? ` · ${itemNote}` : ''}`,
+              req.user!.id
+            );
+          } else {
+            // TRANSFER / BPTR / PREDARE_PRIMIRE între gestiuni
+            const src = db
+              .prepare('SELECT id, quantity FROM stock_levels WHERE product_id = ? AND warehouse_id = ?')
+              .get(prod.id, d.from_warehouse_id!) as { id: number; quantity: number } | undefined;
+            const prevSrc = src ? Number(src.quantity) : 0;
+            if (!allowNegative && prevSrc < item.quantity) {
+              throw new Error(`Stoc insuficient pentru „${prod.name}” în gestiunea sursă (disponibil ${prevSrc}, solicitat ${item.quantity}).`);
+            }
+            const nextSrc = prevSrc - item.quantity;
+            if (src) {
+              db.prepare("UPDATE stock_levels SET quantity = ?, updated_at = datetime('now') WHERE id = ?").run(nextSrc, src.id);
+            } else {
+              db.prepare('INSERT INTO stock_levels (product_id, warehouse_id, quantity, min_quantity) VALUES (?, ?, ?, 0)').run(
+                prod.id,
+                d.from_warehouse_id!,
+                nextSrc
+              );
+            }
+            const dst = db
+              .prepare('SELECT id, quantity FROM stock_levels WHERE product_id = ? AND warehouse_id = ?')
+              .get(prod.id, d.to_warehouse_id!) as { id: number; quantity: number } | undefined;
+            if (dst) {
+              db.prepare(
+                "UPDATE stock_levels SET quantity = quantity + ?, shelf_location = CASE WHEN ? != '' THEN ? ELSE shelf_location END, updated_at = datetime('now') WHERE id = ?"
+              ).run(item.quantity, item.shelf_location, item.shelf_location, dst.id);
+            } else {
+              db.prepare(
+                'INSERT INTO stock_levels (product_id, warehouse_id, quantity, min_quantity, shelf_location) VALUES (?, ?, ?, 0, ?)'
+              ).run(prod.id, d.to_warehouse_id!, item.quantity, item.shelf_location);
+            }
+            db.prepare(
+              `INSERT INTO stock_movements (movement_type, product_id, from_warehouse_id, to_warehouse_id, quantity, previous_quantity, new_quantity, unit_price, document_no, doc_type, countersigned_by, notes, user_id)
+               VALUES ('TRANSFER', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ).run(
+              prod.id,
+              d.from_warehouse_id!,
+              d.to_warehouse_id!,
+              item.quantity,
+              prevSrc,
+              nextSrc,
+              prod.unit_price,
+              finalDocNo,
+              d.doc_type,
+              d.countersigned_by,
+              itemNote,
+              req.user!.id
+            );
+          }
+
+          executedItems.push({
+            product_id: prod.id,
+            barcode: prod.barcode,
+            sku: prod.sku || '',
+            product_name: prod.name,
+            unit: prod.unit,
+            unit_price: prod.unit_price,
+            quantity: item.quantity,
+            line_total: Math.round(prod.unit_price * item.quantity * 100) / 100,
+            inventory_number: item.inventory_number,
+            shelf_location: item.shelf_location,
+            notes: item.notes,
+          });
+        }
+      })();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Eroare la executarea documentului.';
+      res.status(400).json({ error: msg });
+      return;
+    }
+
+    const fromWh = d.from_warehouse_id
+      ? db.prepare('SELECT id, code, name, manager_name FROM warehouses WHERE id = ?').get(d.from_warehouse_id)
+      : null;
+    const toWh = d.to_warehouse_id
+      ? db.prepare('SELECT id, code, name, manager_name FROM warehouses WHERE id = ?').get(d.to_warehouse_id)
+      : null;
+    const toPerson = d.to_person_id
+      ? db.prepare('SELECT id, full_name, department, employee_code FROM persons WHERE id = ?').get(d.to_person_id)
+      : null;
+
+    await createNotificationForUsers({
+      roles: ['administrator', 'gestionar', 'contabil'],
+      category: 'transfers_docs',
+      severity: 'success',
+      title: `${DOC_TITLE_MAP[d.doc_type] || d.doc_type} nr. ${finalDocNo}`,
+      message: `${req.user!.full_name} a executat documentul cu ${executedItems.length} poziții.`,
+      link: '/movements',
+    });
+
+    res.status(201).json({
+      ok: true,
+      document: {
+        document_no: finalDocNo,
+        doc_type: d.doc_type,
+        doc_title: DOC_TITLE_MAP[d.doc_type] || d.doc_type,
+        executed_at: new Date().toISOString(),
+        executed_by: req.user!.full_name,
+        from_warehouse: fromWh,
+        to_warehouse: toWh,
+        to_person: toPerson,
+        notes: d.notes,
+        items: executedItems,
+        total_value: Math.round(
+          executedItems.reduce((s, it) => s + Number(it.line_total || 0), 0) * 100
+        ) / 100,
+      },
+      message: `Documentul ${finalDocNo} (${executedItems.length} poziții) a fost executat cu succes.`,
+    });
+  }
+);
+
+router.get('/documents/recent', authenticate, (_req: Request, res: Response) => {
+  const docs = db
+    .prepare(
+      `SELECT sm.document_no,
+              MAX(sm.doc_type) as doc_type,
+              MAX(sm.movement_type) as movement_type,
+              COUNT(*) as items_count,
+              SUM(sm.quantity) as total_qty,
+              SUM(sm.quantity * sm.unit_price) as total_value,
+              MAX(sm.created_at) as created_at,
+              MAX(fw.code || ' ' || fw.name) as from_warehouse_label,
+              MAX(tw.code || ' ' || tw.name) as to_warehouse_label,
+              MAX(u.full_name) as operator_name
+       FROM stock_movements sm
+       LEFT JOIN warehouses fw ON fw.id = sm.from_warehouse_id
+       LEFT JOIN warehouses tw ON tw.id = sm.to_warehouse_id
+       LEFT JOIN users u ON u.id = sm.user_id
+       WHERE sm.document_no != ''
+       GROUP BY sm.document_no
+       ORDER BY MAX(sm.id) DESC
+       LIMIT 30`
+    )
+    .all();
+  res.json({ documents: docs });
+});
+
+router.get('/documents/export-xlsx', authenticate, async (req: Request, res: Response) => {
+  const docNo = String(req.query.document_no || '').trim();
+  if (!docNo) {
+    res.status(400).json({ error: 'Parametrul document_no este obligatoriu.' });
+    return;
+  }
+  const rows = db
+    .prepare(
+      `SELECT sm.*, p.barcode, p.sku, p.name as product_name, p.unit,
+              fw.code as from_code, fw.name as from_name,
+              tw.code as to_code, tw.name as to_name,
+              u.full_name as operator_name
+       FROM stock_movements sm
+       JOIN products p ON p.id = sm.product_id
+       LEFT JOIN warehouses fw ON fw.id = sm.from_warehouse_id
+       LEFT JOIN warehouses tw ON tw.id = sm.to_warehouse_id
+       LEFT JOIN users u ON u.id = sm.user_id
+       WHERE sm.document_no = ?
+       ORDER BY sm.id ASC`
+    )
+    .all(docNo) as Array<Record<string, unknown>>;
+
+  if (rows.length === 0) {
+    res.status(404).json({ error: 'Documentul nu a fost găsit.' });
+    return;
+  }
+
+  const settings = getAllSettings();
+  const first = rows[0];
+  const docType = String(first.doc_type || first.movement_type || 'TRANSFER');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Document Transfer');
+  ws.columns = [
+    { width: 20 },
+    { width: 15 },
+    { width: 34 },
+    { width: 12 },
+    { width: 10 },
+    { width: 14 },
+    { width: 15 },
+    { width: 26 },
+  ];
+  const fontBold = { name: 'Times New Roman', size: 10, bold: true };
+  const fontBase = { name: 'Times New Roman', size: 10 };
+  const border: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin' },
+    left: { style: 'thin' },
+    bottom: { style: 'thin' },
+    right: { style: 'thin' },
+  };
+
+  ws.mergeCells('A1:H1');
+  ws.getCell('A1').value = `${settings.institution_name || 'StocGest'} | ${DOC_TITLE_MAP[docType] || docType} nr. ${docNo}`;
+  ws.getCell('A1').font = { name: 'Times New Roman', size: 12, bold: true };
+
+  ws.getCell('A2').value = 'Tip document:';
+  ws.getCell('A2').font = fontBold;
+  ws.getCell('B2').value = docType;
+  ws.getCell('C2').value = `Sursă: ${first.from_code ? `${first.from_code} ${first.from_name}` : '-'} | Destinație: ${first.to_code ? `${first.to_code} ${first.to_name}` : '-'} | Data: ${String(first.created_at).slice(0, 16)}`;
+  ws.getCell('C2').font = fontBase;
+
+  const hdr = ws.getRow(4);
+  ['Cod de bare', 'SKU', 'Denumire produs', 'Cantitate', 'U.M.', 'Preț unitar', 'Valoare (RON)', 'Observații'].forEach(
+    (h, idx) => {
+      const c = hdr.getCell(idx + 1);
+      c.value = h;
+      c.font = fontBold;
+      c.border = border;
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+    }
+  );
+
+  rows.forEach((r, idx) => {
+    const qty = Number(r.quantity || 0);
+    const price = Number(r.unit_price || 0);
+    const row = ws.getRow(5 + idx);
+    row.values = [
+      String(r.barcode || ''),
+      String(r.sku || ''),
+      String(r.product_name || ''),
+      qty,
+      String(r.unit || 'buc'),
+      price,
+      Math.round(qty * price * 100) / 100,
+      String(r.notes || ''),
+    ];
+    for (let c = 1; c <= 8; c++) {
+      row.getCell(c).font = fontBase;
+      row.getCell(c).border = border;
+    }
+  });
+
+  const safeName = docNo.replace(/[^A-Za-z0-9._-]/g, '_');
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="document_${safeName}.xlsx"`);
+  await wb.xlsx.write(res);
+  res.end();
 });
 
 export default router;

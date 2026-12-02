@@ -8,6 +8,8 @@ import {
   Clock,
   Info,
   ShieldAlert,
+  KeyRound,
+  ArrowLeft,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -16,7 +18,7 @@ import { ThemeToggleButton } from '../components/ThemeToggleButton';
 export const LoginPage: React.FC = () => {
   const { login, setupCompleted } = useAuth();
 
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [institutionName, setInstitutionName] = useState('StocGest · gestiune stocuri');
   const [allowReg, setAllowReg] = useState(true);
   const [serverSetupCompleted, setServerSetupCompleted] = useState(setupCompleted);
@@ -39,6 +41,14 @@ export const LoginPage: React.FC = () => {
   const [regPassword, setRegPassword] = useState('');
   const [regConfirm, setRegConfirm] = useState('');
   const [regSubmitted, setRegSubmitted] = useState(false);
+
+  // Forgot password / Reset by token form
+  const [forgotStep, setForgotStep] = useState<'request' | 'confirm'>('request');
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetNewPass, setResetNewPass] = useState('');
+  const [resetConfirmPass, setResetConfirmPass] = useState('');
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +154,64 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setForgotMessage(null);
+    if (!forgotIdentifier.trim()) {
+      setError('Introduceți numele de utilizator sau adresa de email.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: forgotIdentifier.trim() }),
+      });
+      setForgotMessage(res.message);
+      setForgotStep('confirm');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Nu s-a putut procesa cererea de resetare.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setForgotMessage(null);
+    if (!forgotIdentifier.trim() || !resetToken.trim() || !resetNewPass || !resetConfirmPass) {
+      setError('Completați utilizatorul/emailul, codul de resetare și noua parolă.');
+      return;
+    }
+    if (resetNewPass !== resetConfirmPass) {
+      setError('Parolele introduse nu coincid.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/auth/reset-password-token', {
+        method: 'POST',
+        body: JSON.stringify({
+          identifier: forgotIdentifier.trim(),
+          code: resetToken.trim(),
+          new_password: resetNewPass,
+        }),
+      });
+      setRegSuccess(res.message);
+      setMode('login');
+      setForgotStep('request');
+      setResetToken('');
+      setResetNewPass('');
+      setResetConfirmPass('');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Codul este invalid sau a expirat.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-night-bg flex flex-col items-center justify-center p-4 relative">
       {/* Night/Day icon-only toggle top-right */}
@@ -177,7 +245,7 @@ export const LoginPage: React.FC = () => {
 
         {/* Auth Card */}
         <div className="card p-6 space-y-5">
-          {allowReg && !isFreshSetup && (
+          {allowReg && !isFreshSetup && mode !== 'forgot' && (
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-night-surface">
               <button
                 type="button"
@@ -233,13 +301,121 @@ export const LoginPage: React.FC = () => {
             <div className="rounded-xl px-4 py-3.5 text-xs bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-teal-400/35 text-emerald-800 dark:text-indigo-200 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <p className="font-medium">Cerere înregistrată!</p>
+                <p className="font-medium">Confirmare</p>
                 <p>{regSuccess}</p>
               </div>
             </div>
           )}
 
-          {mode === 'login' || isFreshSetup ? (
+          {forgotMessage && mode === 'forgot' && (
+            <div className="rounded-xl px-4 py-3 text-xs bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-400/30 text-sky-800 dark:text-sky-200">
+              {forgotMessage}
+            </div>
+          )}
+
+          {mode === 'forgot' && !isFreshSetup ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <h2 className="text-sm font-semibold">Resetare parolă prin email</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                    setForgotMessage(null);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-200"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Înapoi
+                </button>
+              </div>
+
+              {forgotStep === 'request' ? (
+                <form onSubmit={handleRequestPasswordReset} className="space-y-3.5" noValidate>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Introduceți adresa de email sau numele de utilizator. Dacă serverul SMTP este configurat, veți primi un cod de resetare valabil 60 de minute.
+                  </p>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Utilizator sau email *</label>
+                    <input
+                      type="text"
+                      value={forgotIdentifier}
+                      onChange={(e) => setForgotIdentifier(e.target.value)}
+                      placeholder="ex. ion.popescu@institutie.local"
+                      className="input-field"
+                      autoFocus
+                    />
+                  </div>
+                  <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
+                    {loading ? 'Se trimite...' : 'Trimite cod de resetare'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForgotStep('confirm')}
+                    className="w-full text-center text-xs text-sky-600 dark:text-sky-400 hover:underline"
+                  >
+                    Am deja un cod de resetare primit pe email
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleConfirmPasswordReset} className="space-y-3.5" noValidate>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Utilizator sau email *</label>
+                    <input
+                      type="text"
+                      value={forgotIdentifier}
+                      onChange={(e) => setForgotIdentifier(e.target.value)}
+                      placeholder="ex. ion.popescu@institutie.local"
+                      className="input-field"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Cod de resetare *</label>
+                    <input
+                      type="text"
+                      value={resetToken}
+                      onChange={(e) => setResetToken(e.target.value)}
+                      placeholder="Introduceți codul primit pe email"
+                      className="input-field font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Parolă nouă *</label>
+                    <input
+                      type="password"
+                      value={resetNewPass}
+                      onChange={(e) => setResetNewPass(e.target.value)}
+                      placeholder="Min. 12 caractere (litere mari, mici, cifre, simbol)"
+                      className="input-field"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Confirmă parola nouă *</label>
+                    <input
+                      type="password"
+                      value={resetConfirmPass}
+                      onChange={(e) => setResetConfirmPass(e.target.value)}
+                      placeholder="Repetă parola nouă"
+                      className="input-field"
+                    />
+                  </div>
+                  <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
+                    {loading ? 'Se actualizează...' : 'Setează parola nouă'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForgotStep('request')}
+                    className="w-full text-center text-xs text-slate-500 hover:underline"
+                  >
+                    Solicită un cod nou
+                  </button>
+                </form>
+              )}
+            </div>
+          ) : mode === 'login' || isFreshSetup ? (
             <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div>
                 <label className="block text-xs font-medium mb-1.5">Utilizator sau email *</label>
@@ -269,6 +445,23 @@ export const LoginPage: React.FC = () => {
                     ? 'Autentificare și pornire inițializare'
                     : 'Intră în aplicație'}
               </button>
+              {!isFreshSetup && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setForgotStep('request');
+                      setError(null);
+                      setRegSuccess(null);
+                      setForgotMessage(null);
+                    }}
+                    className="text-xs text-sky-600 dark:text-sky-400 hover:underline"
+                  >
+                    Ai uitat parola? Resetează prin email
+                  </button>
+                </div>
+              )}
             </form>
           ) : (
             <form onSubmit={handleRegister} className="space-y-3.5" noValidate>

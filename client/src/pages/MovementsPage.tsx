@@ -12,11 +12,13 @@ import {
   BookmarkCheck,
   X,
   AlertCircle,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { apiFetch, downloadFile } from '../api/client';
 import { Product, StockMovement, Warehouse, WarehouseCardBar } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { DocumentTransferModal } from '../components/DocumentTransferModal';
 
 interface MovementsPageProps {
   warehouses: Warehouse[];
@@ -38,6 +40,7 @@ export const MovementsPage: React.FC<MovementsPageProps> = ({ warehouses }) => {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [docTransferOpen, setDocTransferOpen] = useState(false);
 
   // Storno modal state
   const [stornoTarget, setStornoTarget] = useState<StockMovement | null>(null);
@@ -340,6 +343,15 @@ ${barsHtml}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canManageStock && (
+            <button
+              type="button"
+              onClick={() => setDocTransferOpen(true)}
+              className="btn-primary text-xs"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Transfer / Document & fișier
+            </button>
+          )}
           <button
             type="button"
             onClick={() => openFisaMagazie()}
@@ -495,6 +507,21 @@ ${barsHtml}
                         >
                           <Printer className="w-3.5 h-3.5" />
                         </button>
+                        {m.document_no && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadFile(
+                                `/api/stock/documents/export-xlsx?document_no=${encodeURIComponent(m.document_no)}`,
+                                `document_${m.document_no}.xlsx`
+                              ).catch((e) => alert(e.message))
+                            }
+                            className="btn-soft py-1 px-2 text-[11px] text-emerald-700 dark:text-emerald-300"
+                            title="Descarcă acest document în format Excel (.xlsx)"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {canManageStock && !m.storno_of_movement_id && m.movement_type !== 'ADJUST' && (
                           <button
                             type="button"
@@ -522,6 +549,17 @@ ${barsHtml}
       </div>
 
       {/* Modal Stornare oficială */}
+      {docTransferOpen && (
+        <DocumentTransferModal
+          warehouses={warehouses}
+          onClose={() => setDocTransferOpen(false)}
+          onExecuted={() => {
+            setNotice('Documentul de transfer/operațiune a fost executat cu succes.');
+            load();
+          }}
+        />
+      )}
+
       {stornoTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="card w-full max-w-md overflow-hidden">

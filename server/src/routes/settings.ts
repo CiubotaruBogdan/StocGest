@@ -6,6 +6,7 @@ import { db, getAllSettings } from '../db/database';
 import { config } from '../config';
 import { authenticate, requireRole } from '../middleware/auth';
 import { importMilitaryTestData, resetEntirePlatform } from '../db/militarySeed';
+import { sendTransactionalEmail, buildTransactionalEmailHtml } from '../utils/mailAndNotify';
 
 const router = Router();
 
@@ -31,10 +32,26 @@ const ALLOWED_KEYS = new Set([
   'doc_logistics_chief',
   'doc_chief_accountant',
   'doc_footer_note',
+  'smtp_enabled',
+  'smtp_host',
+  'smtp_port',
+  'smtp_secure',
+  'smtp_user',
+  'smtp_pass',
+  'smtp_from_email',
+  'smtp_from_name',
+  'app_public_url',
 ]);
 
-router.get('/', authenticate, (_req: Request, res: Response) => {
-  res.json({ settings: getAllSettings() });
+router.get('/', authenticate, (req: Request, res: Response) => {
+  const all = getAllSettings();
+  if (all.smtp_pass) {
+    all.smtp_pass_configured = 'true';
+    all.smtp_pass = req.user?.role === 'administrator' ? '********' : '';
+  } else {
+    all.smtp_pass_configured = 'false';
+  }
+  res.json({ settings: all });
 });
 
 router.put('/', authenticate, requireRole('administrator'), (req: Request, res: Response) => {
@@ -51,12 +68,85 @@ router.put('/', authenticate, requireRole('administrator'), (req: Request, res: 
   db.transaction(() => {
     for (const [key, val] of Object.entries(body)) {
       if (ALLOWED_KEYS.has(key)) {
+        if (key === 'smtp_pass' && String(val ?? '').trim() === '********') {
+          continue;
+        }
         upsert.run(key, String(val ?? '').trim());
       }
     }
   })();
 
-  res.json({ settings: getAllSettings(), message: 'Setările instituției au fost salvate.' });
+  const updated = getAllSettings();
+  if (updated.smtp_pass) {
+    updated.smtp_pass_configured = 'true';
+    updated.smtp_pass = '********';
+  } else {
+    updated.smtp_pass_configured = 'false';
+  }
+  res.json({ settings: updated, message: 'Setările instituției și configurarea SMTP au fost salvate.' });
+});
+
+router.post('/smtp-test', authenticate, requireRole('administrator'), async (req: Request, res: Response) => {
+  const toEmail = typeof req.body?.to_email === 'string' && req.body.to_email.trim()
+    ? req.body.to_email.trim()
+    : req.user!.email;
+
+  if (!toEmail || !toEmail.includes('@')) {
+    res.status(400).json({ error: 'Introduceți o adresă de email validă pentru test.' });
+    return;
+  }
+
+  const settings = getAllSettings();
+  const override = req.body?.host
+    ? {
+        host: String(req.body.host || '').trim(),
+        port: Number(req.body.port || 587),
+        secure: Boolean(req.body.secure),
+        user: String(req.body.user || '').trim(),
+        pass:
+          req.body.pass && req.body.pass !== '********'
+            ? String(req.body.pass)
+            : settings.smtp_pass || '',
+        from_email: String(req.body.from_email || settings.smtp_from_email || req.body.user || 'noreply@stocgest.local').trim(),
+        from_name: String(req.body.from_name || settings.smtp_from_name || 'StocGest').trim(),
+      }
+    : undefined;
+
+  const instName = settings.institution_name || 'StocGest';
+  const result = await sendTransactionalEmail({
+    to: toEmail,
+    subject: `[StocGest] Test conexiune SMTP (${instName})`,
+    text: `Aceasta este o confirmare de test a serverului SMTP din platforma StocGest (${instName}). Emailurile tranzacționale (cont nou, aprobare, resetare parolă și notificări) sunt funcționale.`,
+    html: buildTransactionalEmailHtml({
+      institutionName: instName,
+      heading: 'Test conexiune SMTP reușit',
+      recipientName: req.user!.full_name,
+      paragraphs: [
+        'Configurația serverului SMTP din platforma StocGest funcționează corect.',
+        'Emailurile tranzacționale pentru conturi noi, aprobări, resetări de parolă și notificări de cont pot fi livrate automat.',
+      ],
+      highlightBox: [
+        { label: 'Server SMTP', value: override?.host || settings.smtp_host || 'neconfigurat' },
+        { label: 'Port', value: String(override?.port || settings.smtp_port || 587) },
+        { label: 'Data testului', value: new Date().toLocaleString('ro-RO') },
+      ],
+    }),
+    template: 'smtp_test',
+    overrideConfig: override,
+  });
+
+  if (!result.sent) {
+    res.status(400).json({ ok: false, ...result });
+    return;
+  }
+  res.json({ ok: true, ...result });
+});
+
+router.get('/email-logs', authenticate, requireRole('administrator'), (_req: Request, res: Response) => {
+  const logs = db
+    .prepare('SELECT id, to_email, subject, template, status, error_message, created_at FROM email_logs ORDER BY id DESC LIMIT 30')
+    .all();
+  res.json({ logs });
 });
 
 router.get('/system-info', authenticate, requireRole('administrator'), (_req: Request, res: Response) => {
@@ -71,7 +161,7 @@ router.get('/system-info', authenticate, requireRole('administrator'), (_req: Re
   };
 
   res.json({
-    mode: 'Local SQLite WAL (v2.0.0)',
+    mode: 'Local SQLite WAL (v2.1.0)',
     node_version: process.version,
     platform: `${os.platform()} ${os.arch()}`,
     hostname: os.hostname(),
@@ -207,7 +297,7 @@ router.get('/diagnostics', authenticate, requireRole('administrator', 'comandant
     : 'ok';
 
   res.json({
-    version: '2.0.0',
+    version: '2.1.0',
     checked_at: new Date().toISOString(),
     overall,
     checks,
@@ -287,5 +377,108 @@ router.post(
     }
   }
 );
+
+// Custom table views (capete de coloană, ordine și vizibilitate salvate per utilizator)
+router.get('/table-views', authenticate, (req: Request, res: Response) => {
+  const tableKey = typeof req.query.table_key === 'string' && req.query.table_key.trim() ? req.query.table_key.trim() : 'products';
+  const rows = db
+    .prepare(
+      `SELECT id, user_id, table_key, view_name, is_default, columns_json, created_at, updated_at
+       FROM user_table_views
+       WHERE user_id = ? AND table_key = ?
+       ORDER BY is_default DESC, id ASC`
+    )
+    .all(req.user!.id, tableKey) as Array<{
+      id: number;
+      user_id: number;
+      table_key: string;
+      view_name: string;
+      is_default: number;
+      columns_json: string;
+      created_at: string;
+      updated_at: string;
+    }>;
+
+  const views = rows.map((r) => {
+    let columns: unknown[] = [];
+    try {
+      const parsed = JSON.parse(r.columns_json);
+      if (Array.isArray(parsed)) columns = parsed;
+    } catch {
+      columns = [];
+    }
+    return {
+      id: r.id,
+      table_key: r.table_key,
+      view_name: r.view_name,
+      is_default: Boolean(r.is_default),
+      columns,
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+    };
+  });
+  res.json({ views });
+});
+
+router.post('/table-views', authenticate, (req: Request, res: Response) => {
+  const tableKey = typeof req.body?.table_key === 'string' && req.body.table_key.trim() ? req.body.table_key.trim() : 'products';
+  const viewName = typeof req.body?.view_name === 'string' ? req.body.view_name.trim() : '';
+  const isDefault = Boolean(req.body?.is_default);
+  const columns = Array.isArray(req.body?.columns) ? req.body.columns : null;
+  const editId = req.body?.id ? Number(req.body.id) : null;
+
+  if (!viewName || viewName.length < 2) {
+    res.status(400).json({ error: 'Denumirea vederii custom este obligatorie (minim 2 caractere).' });
+    return;
+  }
+  if (!columns || columns.length === 0) {
+    res.status(400).json({ error: 'Configurația coloanelor nu poate fi goală.' });
+    return;
+  }
+
+  const colsJson = JSON.stringify(columns);
+  const savedId = db.transaction(() => {
+    if (isDefault) {
+      db.prepare('UPDATE user_table_views SET is_default = 0 WHERE user_id = ? AND table_key = ?').run(
+        req.user!.id,
+        tableKey
+      );
+    }
+    if (editId) {
+      const existing = db
+        .prepare('SELECT id FROM user_table_views WHERE id = ? AND user_id = ?')
+        .get(editId, req.user!.id);
+      if (existing) {
+        db.prepare(
+          `UPDATE user_table_views
+           SET view_name = ?, is_default = ?, columns_json = ?, updated_at = datetime('now')
+           WHERE id = ? AND user_id = ?`
+        ).run(viewName, isDefault ? 1 : 0, colsJson, editId, req.user!.id);
+        return editId;
+      }
+    }
+    const info = db
+      .prepare(
+        `INSERT INTO user_table_views (user_id, table_key, view_name, is_default, columns_json)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(req.user!.id, tableKey, viewName, isDefault ? 1 : 0, colsJson);
+    return Number(info.lastInsertRowid);
+  })();
+
+  res.status(201).json({ ok: true, id: savedId });
+});
+
+router.delete('/table-views/:id', authenticate, (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const info = db
+    .prepare('DELETE FROM user_table_views WHERE id = ? AND user_id = ?')
+    .run(id, req.user!.id);
+  if (info.changes === 0) {
+    res.status(404).json({ error: 'Vederea custom nu a fost găsită.' });
+    return;
+  }
+  res.json({ ok: true });
+});
 
 export default router;

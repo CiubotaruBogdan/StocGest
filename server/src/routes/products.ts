@@ -32,6 +32,9 @@ const productSchema = z.object({
   required_qty: z.number().min(0).optional().default(0),
   expiry_date: z.string().trim().max(20).optional().default(''),
   metrology_due_date: z.string().trim().max(20).optional().default(''),
+  classification_code: z.string().trim().max(40).optional().default(''),
+  depreciation_years: z.number().int().min(0).max(100).optional().default(0),
+  commissioning_date: z.string().trim().max(20).optional().default(''),
   global_option_values: z.record(z.string(), z.string()).optional().default({}),
   custom_options: z
     .array(
@@ -446,9 +449,10 @@ router.post(
             `INSERT INTO products (
                barcode, barcode_format, sku, name, description, unit, unit_price, currency, is_active,
                nato_class, accounting_category, regime, quality_status, is_serialized,
-               norm_lifespan_months, required_qty, expiry_date, metrology_due_date, created_by
+               norm_lifespan_months, required_qty, expiry_date, metrology_due_date,
+               classification_code, depreciation_years, commissioning_date, created_by
              )
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             d.barcode,
@@ -469,6 +473,9 @@ router.post(
             d.required_qty,
             d.expiry_date,
             d.metrology_due_date,
+            d.classification_code,
+            d.depreciation_years,
+            d.commissioning_date,
             req.user!.id
           );
 
@@ -576,7 +583,9 @@ router.put(
                unit_price = ?, currency = ?, is_active = ?,
                nato_class = ?, accounting_category = ?, regime = ?, quality_status = ?,
                is_serialized = ?, norm_lifespan_months = ?, required_qty = ?,
-               expiry_date = ?, metrology_due_date = ?, updated_at = datetime('now')
+               expiry_date = ?, metrology_due_date = ?,
+               classification_code = ?, depreciation_years = ?, commissioning_date = ?,
+               updated_at = datetime('now')
            WHERE id = ?`
         ).run(
           nextBarcode,
@@ -597,6 +606,9 @@ router.put(
           d.required_qty ?? existing.required_qty ?? 0,
           d.expiry_date ?? existing.expiry_date ?? '',
           d.metrology_due_date ?? existing.metrology_due_date ?? '',
+          d.classification_code ?? existing.classification_code ?? '',
+          d.depreciation_years ?? existing.depreciation_years ?? 0,
+          d.commissioning_date ?? existing.commissioning_date ?? '',
           id
         );
 

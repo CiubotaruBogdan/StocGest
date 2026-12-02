@@ -21,9 +21,15 @@ import {
   Activity,
   FileText,
   RefreshCw,
+  Pencil,
+  KeyRound,
+  Mail,
+  Send,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { apiFetch, downloadFile } from '../api/client';
-import { User, UserRole } from '../types';
+import { EmailLogItem, User, UserRole } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { PasswordStrengthInput } from '../components/PasswordStrengthInput';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -132,8 +138,43 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
   const [uRole, setURole] = useState<UserRole>('administrator_cladire');
   const [uPass, setUPass] = useState('');
   const [uMustChange, setUMustChange] = useState(true);
+  const [uSendEmail, setUSendEmail] = useState(true);
   const [uSubmitted, setUSubmitted] = useState(false);
   const [uErr, setUErr] = useState<string | null>(null);
+
+  // Edit user & Admin reset password modal
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editModalTab, setEditModalTab] = useState<'details' | 'password'>('details');
+  useEscapeKey(() => setEditingUser(null), Boolean(editingUser));
+  const [eFullName, setEFullName] = useState('');
+  const [eUsername, setEUsername] = useState('');
+  const [eEmail, setEEmail] = useState('');
+  const [eDept, setEDept] = useState('');
+  const [eRole, setERole] = useState<UserRole>('administrator_cladire');
+  const [eStatus, setEStatus] = useState<User['status']>('approved');
+  const [eMustChange, setEMustChange] = useState(false);
+  const [eSaving, setESaving] = useState(false);
+  const [eErr, setEErr] = useState<string | null>(null);
+
+  // Password reset state inside edit modal
+  const [resetMode, setResetMode] = useState<'auto' | 'manual'>('auto');
+  const [resetManualPass, setResetManualPass] = useState('');
+  const [resetMustChange, setResetMustChange] = useState(true);
+  const [resetSendEmail, setResetSendEmail] = useState(true);
+  const [resettingPass, setResettingPass] = useState(false);
+  const [resetResult, setResetResult] = useState<{
+    password: string;
+    email_sent: boolean;
+    email_reason?: string;
+  } | null>(null);
+  const [copiedPass, setCopiedPass] = useState(false);
+
+  // SMTP test & Email logs
+  const [smtpTestEmail, setSmtpTestEmail] = useState('');
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpTestResult, setSmtpTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [emailLogs, setEmailLogs] = useState<EmailLogItem[]>([]);
+  const [emailLogsLoading, setEmailLogsLoading] = useState(false);
 
   const loadUsers = useCallback(async () => {
     try {
@@ -180,12 +221,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
     }
   }, []);
 
+  const loadEmailLogs = useCallback(async () => {
+    setEmailLogsLoading(true);
+    try {
+      const data = await apiFetch<{ logs: EmailLogItem[] }>('/api/settings/email-logs?limit=30');
+      setEmailLogs(data.logs || []);
+    } catch {
+      setEmailLogs([]);
+    } finally {
+      setEmailLogsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadUsers();
     loadSettings();
     loadSystem();
     loadDiagnostics();
-  }, [loadUsers, loadSettings, loadSystem, loadDiagnostics]);
+    loadEmailLogs();
+  }, [loadUsers, loadSettings, loadSystem, loadDiagnostics, loadEmailLogs]);
 
   const showTempNotice = (msg: string) => {
     setNotice(msg);
@@ -252,6 +306,152 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
     }
   };
 
+  const openEditUserModal = (u: User, initialTab: 'details' | 'password' = 'details') => {
+    const normalizedRole = (u.role === 'utilizator' ? 'administrator_cladire' : u.role) as UserRole;
+    setEditingUser(u);
+    setEditModalTab(initialTab);
+    setEFullName(u.full_name || '');
+    setEUsername(u.username || '');
+    setEEmail(u.email || '');
+    setEDept(u.department || '');
+    setERole(normalizedRole);
+    setEStatus(u.status);
+    setEMustChange(Boolean(u.must_change_password));
+    setEErr(null);
+    setResetMode('auto');
+    setResetManualPass('');
+    setResetMustChange(true);
+    setResetSendEmail(true);
+    setResetResult(null);
+    setCopiedPass(false);
+  };
+
+  const handleSaveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setEErr(null);
+    if (!eFullName.trim() || !eUsername.trim() || !eEmail.trim()) {
+      setEErr('Completați numele complet, utilizatorul și adresa de email.');
+      return;
+    }
+    setESaving(true);
+    try {
+      const isSelf = editingUser.id === currentUser?.id;
+      await apiFetch(`/api/auth/users/${editingUser.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          full_name: eFullName.trim(),
+          username: eUsername.trim(),
+          email: eEmail.trim(),
+          department: eDept.trim(),
+          ...(isSelf ? {} : { role: eRole, status: eStatus }),
+          must_change_password: eMustChange,
+        }),
+      });
+      showTempNotice(`Datele contului "${eFullName.trim()}" au fost actualizate.`);
+      setEditingUser(null);
+      await loadUsers();
+      await refreshSession();
+    } catch (err: unknown) {
+      setEErr(err instanceof Error ? err.message : 'Eroare la salvarea detaliilor utilizatorului.');
+    } finally {
+      setESaving(false);
+    }
+  };
+
+  const handleResetUserPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setEErr(null);
+    setResetResult(null);
+
+    if (resetMode === 'manual' && !resetManualPass.trim()) {
+      setEErr('Introduceți noua parolă sau selectați generarea automată.');
+      return;
+    }
+
+    setResettingPass(true);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        generated_password: string;
+        email_result?: { sent?: boolean; reason?: string } | null;
+      }>(`/api/auth/users/${editingUser.id}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({
+          auto_generate: resetMode === 'auto',
+          new_password: resetMode === 'manual' ? resetManualPass : undefined,
+          must_change_password: resetMustChange,
+          send_email: resetSendEmail,
+        }),
+      });
+      setResetResult({
+        password: res.generated_password,
+        email_sent: Boolean(res.email_result?.sent),
+        email_reason: res.email_result?.reason,
+      });
+      setResetManualPass('');
+      showTempNotice(`Parola contului "${editingUser.full_name}" a fost resetată.`);
+      await loadUsers();
+      await loadEmailLogs();
+    } catch (err: unknown) {
+      setEErr(err instanceof Error ? err.message : 'Eroare la resetarea parolei.');
+    } finally {
+      setResettingPass(false);
+    }
+  };
+
+  const handleCopyPassword = async (pwd: string) => {
+    try {
+      await navigator.clipboard.writeText(pwd);
+      setCopiedPass(true);
+      setTimeout(() => setCopiedPass(false), 2000);
+    } catch {
+      // fallback ignore
+    }
+  };
+
+  const handleSendSmtpTest = async () => {
+    const target = smtpTestEmail.trim() || currentUser?.email || '';
+    if (!target || !target.includes('@')) {
+      setSmtpTestResult({ ok: false, text: 'Introduceți o adresă de email validă pentru test.' });
+      return;
+    }
+    setSmtpTesting(true);
+    setSmtpTestResult(null);
+    try {
+      const res = await apiFetch<{ ok: boolean; sent?: boolean; message?: string; reason?: string; error?: string }>(
+        '/api/settings/smtp-test',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            to_email: target,
+            host: settings.smtp_host || undefined,
+            port: settings.smtp_port ? Number(settings.smtp_port) : undefined,
+            secure: settings.smtp_secure === 'true',
+            user: settings.smtp_user || undefined,
+            pass: settings.smtp_pass || undefined,
+            from_email: settings.smtp_from_email || undefined,
+            from_name: settings.smtp_from_name || undefined,
+          }),
+        }
+      );
+      setSmtpTestResult({
+        ok: Boolean(res.ok && res.sent !== false),
+        text: res.message || res.error || (res.reason ? `Eroare SMTP: ${res.reason}` : 'Test finalizat.'),
+      });
+      await loadEmailLogs();
+    } catch (err: unknown) {
+      setSmtpTestResult({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Eroare la testarea conexiunii SMTP.',
+      });
+      await loadEmailLogs();
+    } finally {
+      setSmtpTesting(false);
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUSubmitted(true);
@@ -263,7 +463,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
     }
 
     try {
-      await apiFetch('/api/auth/users', {
+      const created = await apiFetch<{ email_sent?: boolean }>('/api/auth/users', {
         method: 'POST',
         body: JSON.stringify({
           full_name: uName.trim(),
@@ -273,6 +473,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
           role: uRole,
           password: uPass,
           must_change_password: uMustChange,
+          send_email: uSendEmail,
         }),
       });
       setShowCreateUser(false);
@@ -282,8 +483,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
       setUEmail('');
       setUDept('');
       setUPass('');
-      showTempNotice('Cont nou creat și aprobat.');
+      showTempNotice(
+        created.email_sent
+          ? 'Cont nou creat, aprobat și notificat prin email SMTP.'
+          : 'Cont nou creat și aprobat.'
+      );
       loadUsers();
+      loadEmailLogs();
     } catch (err: unknown) {
       setUErr(err instanceof Error ? err.message : 'Eroare la creare.');
     }
@@ -596,6 +802,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                         <td className="py-3 px-4">{statusBadge(u.status)}</td>
                         <td className="py-3 px-4">
                           <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditUserModal(u, 'details')}
+                              className="p-1.5 rounded-lg text-sky-600 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-500/20"
+                              title="Editează detalii utilizator"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditUserModal(u, 'password')}
+                              className="p-1.5 rounded-lg text-violet-600 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-500/20"
+                              title="Resetează parolă"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                            </button>
                             {u.status !== 'approved' && (
                               <button
                                 onClick={() => handleApprove(u)}
@@ -637,7 +859,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
 
       {/* TAB 2: INSTITUTION SETTINGS */}
       {tab === 'settings' && (
-        <form onSubmit={handleSaveSettings} className="card p-6 max-w-2xl space-y-4">
+        <div className="space-y-5 max-w-4xl">
+        <form onSubmit={handleSaveSettings} className="card p-6 space-y-4">
           <h3 className="text-sm font-semibold">Date instituție și configurare aplicație</h3>
 
           <div>
@@ -835,12 +1058,223 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
             </div>
           </div>
 
+          {/* SMTP Email Configuration */}
+          <div className="pt-4 border-t border-slate-200/70 dark:border-night-border space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold flex items-center gap-1.5 text-violet-700 dark:text-violet-300">
+                <Mail className="w-4 h-4" /> Configurare server Email SMTP (notificări, cont nou și resetare parolă)
+              </h4>
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.smtp_enabled === 'true'}
+                  onChange={(e) =>
+                    setSettings({ ...settings, smtp_enabled: e.target.checked ? 'true' : 'false' })
+                  }
+                  className="rounded"
+                />
+                <span>Activează trimiterea emailurilor prin SMTP</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium mb-1">Host server SMTP</label>
+                <input
+                  type="text"
+                  value={settings.smtp_host || ''}
+                  onChange={(e) => setSettings({ ...settings, smtp_host: e.target.value })}
+                  placeholder="ex. smtp.institutie.ro sau mail.intranet.local"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Port SMTP</label>
+                <input
+                  type="number"
+                  value={settings.smtp_port || '587'}
+                  onChange={(e) => setSettings({ ...settings, smtp_port: e.target.value })}
+                  placeholder="587"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Utilizator SMTP (autentificare)</label>
+                <input
+                  type="text"
+                  value={settings.smtp_user || ''}
+                  onChange={(e) => setSettings({ ...settings, smtp_user: e.target.value })}
+                  placeholder="ex. notificari@institutie.ro"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Parolă SMTP</label>
+                <input
+                  type="password"
+                  value={settings.smtp_pass || ''}
+                  onChange={(e) => setSettings({ ...settings, smtp_pass: e.target.value })}
+                  placeholder="Lăsați neschimbată sau introduceți parola nouă"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Nume expeditor</label>
+                <input
+                  type="text"
+                  value={settings.smtp_from_name || 'StocGest'}
+                  onChange={(e) => setSettings({ ...settings, smtp_from_name: e.target.value })}
+                  className="input-field text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Email expeditor (From)</label>
+                <input
+                  type="email"
+                  value={settings.smtp_from_email || ''}
+                  onChange={(e) => setSettings({ ...settings, smtp_from_email: e.target.value })}
+                  placeholder="noreply@institutie.local"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">URL public aplicație</label>
+                <input
+                  type="text"
+                  value={settings.app_public_url || ''}
+                  onChange={(e) => setSettings({ ...settings, app_public_url: e.target.value })}
+                  placeholder="http://stocgest.local:3000"
+                  className="input-field text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.smtp_secure === 'true'}
+                onChange={(e) =>
+                  setSettings({ ...settings, smtp_secure: e.target.checked ? 'true' : 'false' })
+                }
+                className="rounded"
+              />
+              <span>Conexiune SSL/TLS directă (port 465; debifați pentru STARTTLS pe port 587 sau relay local 25)</span>
+            </label>
+          </div>
+
           <div className="pt-2">
             <button type="submit" className="btn-primary">
               Salvează setările
             </button>
           </div>
         </form>
+
+        {/* SMTP Test & Email Delivery Logs */}
+        <div className="card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold flex items-center gap-2">
+                <Send className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                Testare conexiune SMTP și jurnal emailuri
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Salvați întâi setările SMTP de mai sus, apoi trimiteți un email de verificare. Toate emailurile tranzacționale sunt înregistrate local.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadEmailLogs}
+              disabled={emailLogsLoading}
+              className="btn-soft text-xs py-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${emailLogsLoading ? 'animate-spin' : ''}`} /> Actualizează jurnal
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="email"
+              value={smtpTestEmail}
+              onChange={(e) => setSmtpTestEmail(e.target.value)}
+              placeholder={currentUser?.email || 'destinatar.test@institutie.ro'}
+              className="input-field text-xs flex-1 min-w-[220px]"
+            />
+            <button
+              type="button"
+              onClick={handleSendSmtpTest}
+              disabled={smtpTesting}
+              className="btn-pastel-sky text-xs py-2"
+            >
+              <Send className="w-3.5 h-3.5" /> {smtpTesting ? 'Se trimite...' : 'Trimite email de test'}
+            </button>
+          </div>
+
+          {smtpTestResult && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-xs border ${
+                smtpTestResult.ok
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-teal-400/35 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-400/25 text-rose-700 dark:text-rose-200'
+              }`}
+            >
+              {smtpTestResult.text}
+            </div>
+          )}
+
+          <div className="overflow-x-auto border border-slate-200/70 dark:border-night-border rounded-xl">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 dark:bg-night-surface text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-night-border">
+                <tr>
+                  <th className="py-2.5 px-3 font-medium">Data</th>
+                  <th className="py-2.5 px-3 font-medium">Destinatar</th>
+                  <th className="py-2.5 px-3 font-medium">Subiect & categorie</th>
+                  <th className="py-2.5 px-3 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-night-border">
+                {emailLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-5 text-center text-slate-400">
+                      Nu există emailuri înregistrate în jurnal.
+                    </td>
+                  </tr>
+                ) : (
+                  emailLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/50 dark:hover:bg-night-surface/40">
+                      <td className="py-2 px-3 font-mono text-[11px] whitespace-nowrap">
+                        {log.created_at?.slice(0, 19).replace('T', ' ')}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[11px]">{log.to_email}</td>
+                      <td className="py-2 px-3">
+                        <div className="font-medium">{log.subject}</div>
+                        <div className="text-[10px] text-slate-400">
+                          {log.template}
+                          {log.error_message ? ` · ${log.error_message}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-2 px-3">
+                        {log.status === 'sent' ? (
+                          <span className="badge-mint">Trimis</span>
+                        ) : log.status === 'skipped' || log.status === 'skipped_disabled' ? (
+                          <span className="badge-slate">SMTP inactiv</span>
+                        ) : (
+                          <span className="badge-rose">Eșuat</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        </div>
       )}
 
       {/* TAB 3: TEST DATA (MILITARY UNIT) & PLATFORM RESET */}
@@ -1261,6 +1695,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                 <span>Obligă schimbarea parolei la prima autentificare</span>
               </label>
 
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={uSendEmail}
+                  onChange={(e) => setUSendEmail(e.target.checked)}
+                  className="rounded"
+                />
+                <span>Trimite datele de acces prin email SMTP utilizatorului</span>
+              </label>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowCreateUser(false)} className="btn-soft">
                   Anulează
@@ -1270,6 +1714,269 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onOpenInstaller, onDataMut
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit user details & Admin password reset */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="card w-full max-w-lg overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/80 dark:border-night-border">
+              <div>
+                <h3 className="text-base font-semibold">Administrare cont utilizator</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {editingUser.full_name} ({editingUser.username})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-night-elevated"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-5 pt-3 flex items-center gap-1.5 border-b border-slate-200/70 dark:border-night-border pb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditModalTab('details');
+                  setEErr(null);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  editModalTab === 'details'
+                    ? 'bg-sky-100 text-sky-900 dark:bg-sky-900/50 dark:text-sky-100'
+                    : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-night-surface'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" /> Detalii cont
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditModalTab('password');
+                  setEErr(null);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  editModalTab === 'password'
+                    ? 'bg-violet-100 text-violet-900 dark:bg-violet-900/50 dark:text-violet-100'
+                    : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-night-surface'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" /> Resetare parolă
+              </button>
+            </div>
+
+            {editModalTab === 'details' ? (
+              <form onSubmit={handleSaveEditUser} className="p-5 space-y-3.5" noValidate>
+                {eErr && (
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                    {eErr}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium mb-1">Nume complet *</label>
+                  <input
+                    type="text"
+                    value={eFullName}
+                    onChange={(e) => setEFullName(e.target.value)}
+                    className="input-field"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Utilizator *</label>
+                    <input
+                      type="text"
+                      value={eUsername}
+                      onChange={(e) => setEUsername(e.target.value)}
+                      className="input-field font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Email *</label>
+                    <input
+                      type="email"
+                      value={eEmail}
+                      onChange={(e) => setEEmail(e.target.value)}
+                      className="input-field"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium mb-1">Departament / Structură</label>
+                  <input
+                    type="text"
+                    value={eDept}
+                    onChange={(e) => setEDept(e.target.value)}
+                    className="input-field"
+                  />
+                </div>
+
+                {editingUser.id !== currentUser?.id && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium mb-1">Rol</label>
+                      <select
+                        value={eRole}
+                        onChange={(e) => setERole(e.target.value as UserRole)}
+                        className="input-field"
+                      >
+                        <option value="administrator">Administrator</option>
+                        <option value="comandant">Comandant unitate</option>
+                        <option value="contabil">Contabil financiar</option>
+                        <option value="gestionar">Gestionar</option>
+                        <option value="verificator">Verificator</option>
+                        <option value="administrator_cladire">Administrator clădire</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1">Status cont</label>
+                      <select
+                        value={eStatus}
+                        onChange={(e) => setEStatus(e.target.value as User['status'])}
+                        className="input-field"
+                      >
+                        <option value="approved">Aprobat</option>
+                        <option value="pending">În așteptare</option>
+                        <option value="suspended">Suspendat</option>
+                        <option value="rejected">Respins</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={eMustChange}
+                    onChange={(e) => setEMustChange(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>Impune schimbarea parolei la următoarea autentificare</span>
+                </label>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setEditingUser(null)} className="btn-soft">
+                    Anulează
+                  </button>
+                  <button type="submit" disabled={eSaving} className="btn-primary">
+                    {eSaving ? 'Se salvează...' : 'Salvează modificările'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleResetUserPassword} className="p-5 space-y-4" noValidate>
+                {eErr && (
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/25 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                    {eErr}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setResetMode('auto')}
+                    className={`p-3 rounded-xl border text-left text-xs transition ${
+                      resetMode === 'auto'
+                        ? 'border-violet-400 bg-violet-50/80 dark:bg-violet-500/15 text-violet-900 dark:text-violet-100'
+                        : 'border-slate-200 dark:border-night-border text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <div className="font-semibold">Generare automată</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">Parolă complexă de 14 caractere</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResetMode('manual')}
+                    className={`p-3 rounded-xl border text-left text-xs transition ${
+                      resetMode === 'manual'
+                        ? 'border-violet-400 bg-violet-50/80 dark:bg-violet-500/15 text-violet-900 dark:text-violet-100'
+                        : 'border-slate-200 dark:border-night-border text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <div className="font-semibold">Parolă definită manual</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">Introduceți parola dorită</div>
+                  </button>
+                </div>
+
+                {resetMode === 'manual' && (
+                  <PasswordStrengthInput
+                    label="Parolă nouă"
+                    required
+                    value={resetManualPass}
+                    onChange={setResetManualPass}
+                  />
+                )}
+
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={resetMustChange}
+                      onChange={(e) => setResetMustChange(e.target.checked)}
+                      className="rounded"
+                    />
+                    <span>Obligă utilizatorul să schimbe parola la următoarea autentificare</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={resetSendEmail}
+                      onChange={(e) => setResetSendEmail(e.target.checked)}
+                      className="rounded"
+                    />
+                    <span>Trimite noua parolă prin email SMTP către {editingUser.email}</span>
+                  </label>
+                </div>
+
+                {resetResult && (
+                  <div className="rounded-xl p-3.5 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-teal-400/35 space-y-2 text-xs">
+                    <div className="font-semibold text-emerald-800 dark:text-emerald-200">
+                      Parolă resetată cu succes!
+                    </div>
+                    <div className="flex items-center justify-between gap-2 bg-white dark:bg-night-card rounded-lg px-3 py-2 border border-emerald-200/80 dark:border-night-border">
+                      <span className="font-mono font-semibold text-sm select-all">{resetResult.password}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyPassword(resetResult.password)}
+                        className="btn-soft text-[11px] py-1 px-2"
+                      >
+                        {copiedPass ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" /> Copiat
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" /> Copiază
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {resetResult.email_sent
+                        ? `Emailul cu noua parolă a fost trimis către ${editingUser.email}.`
+                        : `Emailul nu a fost trimis automat (${resetResult.email_reason || 'SMTP inactiv'}). Transmiteți parola manual utilizatorului.`}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setEditingUser(null)} className="btn-soft">
+                    Închide
+                  </button>
+                  <button type="submit" disabled={resettingPass} className="btn-primary">
+                    <KeyRound className="w-3.5 h-3.5" />
+                    {resettingPass ? 'Se resetează...' : 'Resetează parola'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

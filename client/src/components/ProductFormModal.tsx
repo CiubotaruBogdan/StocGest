@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Wand2, Plus, Trash2, Sparkles, SlidersHorizontal, Warehouse as WarehouseIcon, Scale } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { BarcodeFormat, GlobalOption, Product, ProductCustomOption, Warehouse } from '../types';
+import {
+  BarcodeFormat,
+  DepreciationNomenclatureItem,
+  GlobalOption,
+  Product,
+  ProductCustomOption,
+  Warehouse,
+} from '../types';
 import { BarcodeDisplay } from './BarcodeDisplay';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
@@ -54,6 +61,29 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [requiredQty, setRequiredQty] = useState<string>(String(product?.required_qty ?? 0));
   const [expiryDate, setExpiryDate] = useState<string>(product?.expiry_date || '');
   const [metrologyDueDate, setMetrologyDueDate] = useState<string>(product?.metrology_due_date || '');
+  const [classificationCode, setClassificationCode] = useState<string>(product?.classification_code || '');
+  const [depreciationYears, setDepreciationYears] = useState<string>(String(product?.depreciation_years ?? 0));
+  const [commissioningDate, setCommissioningDate] = useState<string>(product?.commissioning_date || '');
+  const [nomSearch, setNomSearch] = useState<string>('');
+  const [nomenclature, setNomenclature] = useState<DepreciationNomenclatureItem[]>([]);
+
+  useEffect(() => {
+    apiFetch<{ items: DepreciationNomenclatureItem[] }>('/api/compliance/nomenclature?limit=600')
+      .then((res) => setNomenclature(res.items || []))
+      .catch(() => {});
+  }, []);
+
+  const selectedNom = nomenclature.find(
+    (n) => n.code.toLowerCase() === classificationCode.trim().toLowerCase()
+  );
+  const filteredNom = nomSearch.trim()
+    ? nomenclature
+        .filter((n) => {
+          const q = nomSearch.trim().toLowerCase();
+          return n.code.toLowerCase().includes(q) || n.name.toLowerCase().includes(q);
+        })
+        .slice(0, 60)
+    : nomenclature.slice(0, 60);
 
   // Global option values initialized from product or option defaults
   const [globalValues, setGlobalValues] = useState<Record<string, string>>(() => {
@@ -159,6 +189,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       required_qty: Math.max(0, Number(requiredQty) || 0),
       expiry_date: expiryDate,
       metrology_due_date: metrologyDueDate,
+      classification_code: classificationCode.trim(),
+      depreciation_years: Math.max(0, Math.round(Number(depreciationYears) || 0)),
+      commissioning_date: commissioningDate,
       global_option_values: globalValues,
       custom_options: cleanedCustom,
     };
@@ -429,6 +462,81 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <span className="text-xs font-medium">Evidență pe serii individuale</span>
                 </label>
               </div>
+            </div>
+
+            {/* Amortizare reglementată HG nr. 2139/2004 */}
+            <div className="p-3.5 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/50 space-y-3">
+              <div className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                Amortizare reglementată (HG nr. 2139/2004 & OG nr. 81/2003)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-5">
+                  <label className="block text-[11px] font-medium mb-1">Căutare cod nomenclator HG 2139</label>
+                  <input
+                    type="text"
+                    value={nomSearch}
+                    onChange={(e) => setNomSearch(e.target.value)}
+                    placeholder="Caută după cod (ex. 2.2.9) sau denumire..."
+                    className="input-field text-xs mb-1.5"
+                  />
+                  <select
+                    value={classificationCode}
+                    onChange={(e) => {
+                      const code = e.target.value;
+                      setClassificationCode(code);
+                      const found = nomenclature.find((n) => n.code === code);
+                      if (found) {
+                        setDepreciationYears(String(found.default_years));
+                        if (!Number(normLifespanMonths)) {
+                          setNormLifespanMonths(String(found.default_years * 12));
+                        }
+                      }
+                    }}
+                    className="input-field text-xs"
+                  >
+                    <option value="">Fără încadrare HG 2139/2004</option>
+                    {selectedNom && !filteredNom.some((n) => n.code === selectedNom.code) && (
+                      <option value={selectedNom.code}>
+                        {selectedNom.code} | {selectedNom.name} ({selectedNom.min_years}..{selectedNom.max_years} ani)
+                      </option>
+                    )}
+                    {filteredNom.map((n) => (
+                      <option key={n.id} value={n.code}>
+                        {n.code} | {n.name.slice(0, 65)} ({n.min_years}..{n.max_years} ani)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-medium mb-1">
+                    Durată amortizare (ani)
+                    {selectedNom ? ` [${selectedNom.min_years}-${selectedNom.max_years}]` : ''}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={depreciationYears}
+                    onChange={(e) => setDepreciationYears(e.target.value)}
+                    placeholder="ex. 4"
+                    className="input-field text-xs font-mono"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-medium mb-1">Dată punere în funcțiune (PIF)</label>
+                  <input
+                    type="date"
+                    value={commissioningDate}
+                    onChange={(e) => setCommissioningDate(e.target.value)}
+                    className="input-field text-xs"
+                  />
+                </div>
+              </div>
+              {selectedNom && (
+                <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                  Încadrare: <strong>{selectedNom.code}</strong> ({selectedNom.source_norm}): {selectedNom.name} (interval reglementat {selectedNom.min_years} la {selectedNom.max_years} ani).
+                </div>
+              )}
             </div>
           </div>
 

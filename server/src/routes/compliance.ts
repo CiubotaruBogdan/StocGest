@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { db, getAllSettings } from '../db/database';
 import { authenticate, requireRole } from '../middleware/auth';
 import { generateUniqueBarcode } from '../utils/barcode';
+import { createNotificationForUsers } from '../utils/mailAndNotify';
 
 const router = Router();
 
@@ -1853,5 +1854,812 @@ router.get('/export/situatie-31-12', authenticate, async (req: Request, res: Res
   await wb.xlsx.write(res);
   res.end();
 });
+
+// ============================================================================
+// 10. NOMENCLATOR OFICIAL AMORTIZARE (HG nr. 2139/2004 & M.87/2009)
+//     ȘI SITUAȚIE ECHIPAMENTE ELIGIBILE PENTRU CASARE (OG nr. 81/2003)
+// ============================================================================
+
+const nomenclatureSchema = z.object({
+  code: z.string().trim().min(1, 'Codul de clasificare este obligatoriu.').max(30),
+  group_no: z.number().int().min(1).max(4).default(2),
+  name: z.string().trim().min(2, 'Denumirea mijlocului fix este obligatorie.').max(300),
+  min_years: z.number().int().min(1).max(100),
+  max_years: z.number().int().min(1).max(100),
+  default_years: z.number().int().min(1).max(100).optional(),
+  source_norm: z.string().trim().max(80).optional().default('HG 2139/2004'),
+  notes: z.string().trim().max(300).optional().default(''),
+});
+
+router.get('/nomenclature', authenticate, (req: Request, res: Response) => {
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const group = req.query.group ? Number(req.query.group) : null;
+  const limit = Math.min(Number(req.query.limit || 600), 1000);
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (group && [1, 2, 3, 4].includes(group)) {
+    where.push('group_no = ?');
+    params.push(group);
+  }
+  if (search) {
+    where.push('(code LIKE ? OR name LIKE ? OR source_norm LIKE ?)');
+    const like = `%${search}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const items = db
+    .prepare(
+      `SELECT id, code, group_no, name, min_years, max_years, default_years, source_norm, notes, is_custom
+       FROM depreciation_nomenclature
+       ${whereSql}
+       ORDER BY group_no ASC, code ASC
+       LIMIT ?`
+    )
+    .all(...params, limit);
+
+  const groupRows = db
+    .prepare('SELECT group_no, COUNT(*) as c FROM depreciation_nomenclature GROUP BY group_no')
+    .all() as Array<{ group_no: number; c: number }>;
+
+  const countsByGroup: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  let total = 0;
+  for (const r of groupRows) {
+    countsByGroup[r.group_no] = r.c;
+    total += r.c;
+  }
+
+  res.json({ items, counts_by_group: countsByGroup, total });
+});
+
+router.post(
+  '/nomenclature',
+  authenticate,
+  requireRole('administrator', 'contabil'),
+  (req: Request, res: Response) => {
+    const parsed = nomenclatureSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Date invalide.' });
+      return;
+    }
+    const d = parsed.data;
+    const minY = Math.min(d.min_years, d.max_years);
+    const maxY = Math.max(d.min_years, d.max_years);
+    const defY = d.default_years && d.default_years >= minY && d.default_years <= maxY
+      ? d.default_years
+      : Math.round((minY + maxY) / 2);
+
+    try {
+      const info = db
+        .prepare(
+          `INSERT INTO depreciation_nomenclature (code, group_no, name, min_years, max_years, default_years, source_norm, notes, is_custom)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+        )
+        .run(d.code, d.group_no, d.name, minY, maxY, defY, d.source_norm, d.notes);
+      const item = db
+        .prepare('SELECT * FROM depreciation_nomenclature WHERE id = ?')
+        .get(info.lastInsertRowid);
+      res.status(201).json({ item, message: 'Cod adăugat în nomenclatorul de amortizare.' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('UNIQUE')) {
+        res.status(409).json({ error: 'Acest cod de clasificare există deja în nomenclator.' });
+        return;
+      }
+      throw err;
+    }
+  }
+);
+
+router.put(
+  '/nomenclature/:id',
+  authenticate,
+  requireRole('administrator', 'contabil'),
+  (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM depreciation_nomenclature WHERE id = ?').get(id);
+    if (!existing) {
+      res.status(404).json({ error: 'Poziția din nomenclator nu a fost găsită.' });
+      return;
+    }
+    const parsed = nomenclatureSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Date invalide.' });
+      return;
+    }
+    const d = parsed.data;
+    const minY = Math.min(d.min_years, d.max_years);
+    const maxY = Math.max(d.min_years, d.max_years);
+    const defY = d.default_years && d.default_years >= minY && d.default_years <= maxY
+      ? d.default_years
+      : Math.round((minY + maxY) / 2);
+
+    db.prepare(
+      `UPDATE depreciation_nomenclature
+       SET code = ?, group_no = ?, name = ?, min_years = ?, max_years = ?, default_years = ?, source_norm = ?, notes = ?
+       WHERE id = ?`
+    ).run(d.code, d.group_no, d.name, minY, maxY, defY, d.source_norm, d.notes, id);
+    res.json({ ok: true, message: 'Poziție nomenclator actualizată.' });
+  }
+);
+
+router.delete(
+  '/nomenclature/:id',
+  authenticate,
+  requireRole('administrator'),
+  (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    const row = db
+      .prepare('SELECT id, is_custom FROM depreciation_nomenclature WHERE id = ?')
+      .get(id) as { id: number; is_custom: number } | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Poziția nu a fost găsită.' });
+      return;
+    }
+    if (!row.is_custom) {
+      res.status(400).json({ error: 'Pozițiile oficiale din HG nr. 2139/2004 nu pot fi șterse.' });
+      return;
+    }
+    db.prepare('DELETE FROM depreciation_nomenclature WHERE id = ?').run(id);
+    res.json({ ok: true });
+  }
+);
+
+interface AmortizationItem {
+  item_key: string;
+  source_type: 'serial' | 'lot';
+  product_id: number;
+  serial_id: number | null;
+  product_name: string;
+  barcode: string;
+  serial_number: string;
+  inventory_number: string;
+  warehouse_id: number | null;
+  warehouse_code: string;
+  warehouse_name: string;
+  person_name: string;
+  accounting_category: string;
+  quality_status: string;
+  classification_code: string;
+  nomenclature_name: string;
+  group_no: number | null;
+  min_years: number;
+  max_years: number;
+  source_norm: string;
+  depreciation_years: number;
+  total_months: number;
+  commissioning_date: string;
+  depreciation_end_date: string;
+  months_elapsed: number;
+  months_remaining: number;
+  months_overdue: number;
+  depreciation_percent: number;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  inventory_value: number;
+  monthly_depreciation: number;
+  accumulated_depreciation: number;
+  remaining_value: number;
+  status: 'eligibil_casare' | 'aproape_amortizat' | 'in_amortizare' | 'neincadrat';
+  has_open_disposal: boolean;
+}
+
+function computeLinearAmortization(params: {
+  asOfDateStr: string;
+  warehouseId?: number | null;
+  groupNo?: number | null;
+  statusFilter?: string;
+  search?: string;
+}) {
+  const asOfStr = /^\d{4}-\d{2}-\d{2}$/.test(params.asOfDateStr)
+    ? params.asOfDateStr
+    : new Date().toISOString().slice(0, 10);
+  const asOf = new Date(`${asOfStr}T00:00:00`);
+
+  const nomRows = db
+    .prepare('SELECT code, group_no, name, min_years, max_years, default_years, source_norm FROM depreciation_nomenclature')
+    .all() as Array<{
+      code: string;
+      group_no: number;
+      name: string;
+      min_years: number;
+      max_years: number;
+      default_years: number;
+      source_norm: string;
+    }>;
+  const nomMap = new Map(nomRows.map((n) => [n.code.toLowerCase(), n]));
+
+  const openDisposals = db
+    .prepare("SELECT product_id, serial_unit_id FROM disposal_proposals WHERE status IN ('propus', 'avizat_comisie', 'aprobat')")
+    .all() as Array<{ product_id: number; serial_unit_id: number | null }>;
+  const openSerialSet = new Set(openDisposals.filter((d) => d.serial_unit_id).map((d) => Number(d.serial_unit_id)));
+  const openProductSet = new Set(openDisposals.filter((d) => !d.serial_unit_id).map((d) => Number(d.product_id)));
+
+  const calcMetrics = (
+    pifDate: string,
+    years: number,
+    normMonths: number,
+    invValue: number
+  ): {
+    totalMonths: number;
+    endDate: string;
+    monthsElapsed: number;
+    monthsRemaining: number;
+    monthsOverdue: number;
+    percent: number;
+    monthlyDep: number;
+    accumulatedDep: number;
+    remainingVal: number;
+    status: 'eligibil_casare' | 'aproape_amortizat' | 'in_amortizare' | 'neincadrat';
+  } => {
+    const totalMonths = years > 0 ? years * 12 : normMonths > 0 ? normMonths : 0;
+    if (!totalMonths || !pifDate || !/^\d{4}-\d{2}-\d{2}/.test(pifDate)) {
+      return {
+        totalMonths,
+        endDate: '',
+        monthsElapsed: 0,
+        monthsRemaining: totalMonths,
+        monthsOverdue: 0,
+        percent: 0,
+        monthlyDep: totalMonths > 0 ? invValue / totalMonths : 0,
+        accumulatedDep: 0,
+        remainingVal: invValue,
+        status: 'neincadrat',
+      };
+    }
+
+    const pif = new Date(`${pifDate.slice(0, 10)}T00:00:00`);
+    // OG nr. 81/2003 art. 12: amortizarea liniară se calculează începând cu luna următoare punerii în funcțiune
+    const rawMonths = (asOf.getFullYear() - pif.getFullYear()) * 12 + (asOf.getMonth() - pif.getMonth());
+    const monthsElapsed = Math.max(0, rawMonths);
+    const endDt = new Date(pif.getFullYear(), pif.getMonth() + totalMonths, pif.getDate());
+    const endDate = endDt.toISOString().slice(0, 10);
+    const monthsRemaining = Math.max(0, totalMonths - monthsElapsed);
+    const monthsOverdue = Math.max(0, monthsElapsed - totalMonths);
+    const effectiveDepMonths = Math.min(monthsElapsed, totalMonths);
+    const percent = Math.min(100, Math.round((effectiveDepMonths / totalMonths) * 1000) / 10);
+    const monthlyDep = invValue / totalMonths;
+    const accumulatedDep = Math.min(invValue, Math.round(monthlyDep * effectiveDepMonths * 100) / 100);
+    const remainingVal = Math.max(0, Math.round((invValue - accumulatedDep) * 100) / 100);
+
+    let status: 'eligibil_casare' | 'aproape_amortizat' | 'in_amortizare' | 'neincadrat' = 'in_amortizare';
+    if (monthsElapsed >= totalMonths) {
+      status = 'eligibil_casare';
+    } else if (monthsRemaining <= 12) {
+      status = 'aproape_amortizat';
+    }
+
+    return {
+      totalMonths,
+      endDate,
+      monthsElapsed,
+      monthsRemaining,
+      monthsOverdue,
+      percent,
+      monthlyDep: Math.round(monthlyDep * 100) / 100,
+      accumulatedDep,
+      remainingVal,
+      status,
+    };
+  };
+
+  const items: AmortizationItem[] = [];
+
+  // 1. Exemplare serializate individuale
+  const serialRows = db
+    .prepare(
+      `SELECT su.*, p.name as product_name, p.barcode as product_barcode, p.unit as product_unit,
+              p.unit_price as product_unit_price, p.accounting_category, p.norm_lifespan_months,
+              p.classification_code as product_class_code, p.depreciation_years as product_dep_years,
+              p.commissioning_date as product_pif_date,
+              w.code as warehouse_code, w.name as warehouse_name,
+              pe.full_name as person_name
+       FROM product_serial_units su
+       JOIN products p ON p.id = su.product_id
+       LEFT JOIN warehouses w ON w.id = su.warehouse_id
+       LEFT JOIN persons pe ON pe.id = su.person_id
+       WHERE su.quality_status != 'casat'
+       ORDER BY su.id ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  for (const s of serialRows) {
+    const code = String(s.classification_code || s.product_class_code || '').trim();
+    const nom = code ? nomMap.get(code.toLowerCase()) : undefined;
+    const depYears =
+      Number(s.depreciation_years || 0) ||
+      Number(s.product_dep_years || 0) ||
+      (nom ? nom.default_years : 0);
+    const pifDate = String(s.put_in_use_date || s.product_pif_date || '').trim();
+    const unitPrice = Number(s.acquisition_value ?? s.product_unit_price ?? 0);
+    const metrics = calcMetrics(pifDate, depYears, Number(s.norm_lifespan_months || 0), unitPrice);
+
+    items.push({
+      item_key: `serial-${s.id}`,
+      source_type: 'serial',
+      product_id: Number(s.product_id),
+      serial_id: Number(s.id),
+      product_name: String(s.product_name),
+      barcode: String(s.unit_barcode || s.product_barcode || ''),
+      serial_number: String(s.serial_number || ''),
+      inventory_number: String(s.inventory_number || ''),
+      warehouse_id: s.warehouse_id ? Number(s.warehouse_id) : null,
+      warehouse_code: String(s.warehouse_code || ''),
+      warehouse_name: String(s.warehouse_name || ''),
+      person_name: String(s.person_name || ''),
+      accounting_category: String(s.accounting_category || 'mijloc_fix'),
+      quality_status: String(s.quality_status || 'in_folosinta'),
+      classification_code: code,
+      nomenclature_name: nom ? nom.name : '',
+      group_no: nom ? nom.group_no : null,
+      min_years: nom ? nom.min_years : depYears,
+      max_years: nom ? nom.max_years : depYears,
+      source_norm: nom ? nom.source_norm : depYears > 0 ? 'Normă internă' : '',
+      depreciation_years: depYears,
+      total_months: metrics.totalMonths,
+      commissioning_date: pifDate,
+      depreciation_end_date: metrics.endDate,
+      months_elapsed: metrics.monthsElapsed,
+      months_remaining: metrics.monthsRemaining,
+      months_overdue: metrics.monthsOverdue,
+      depreciation_percent: metrics.percent,
+      quantity: 1,
+      unit: String(s.product_unit || 'buc'),
+      unit_price: unitPrice,
+      inventory_value: unitPrice,
+      monthly_depreciation: metrics.monthlyDep,
+      accumulated_depreciation: metrics.accumulatedDep,
+      remaining_value: metrics.remainingVal,
+      status: metrics.status,
+      has_open_disposal: openSerialSet.has(Number(s.id)),
+    });
+  }
+
+  // 2. Mijloace fixe / obiecte de inventar ne-serializate aflate în stoc pe gestiuni
+  const lotRows = db
+    .prepare(
+      `SELECT p.id as product_id, p.name as product_name, p.barcode, p.unit, p.unit_price,
+              p.accounting_category, p.quality_status, p.norm_lifespan_months,
+              p.classification_code, p.depreciation_years, p.commissioning_date,
+              sl.warehouse_id, sl.quantity,
+              w.code as warehouse_code, w.name as warehouse_name
+       FROM products p
+       JOIN stock_levels sl ON sl.product_id = p.id AND sl.quantity > 0
+       JOIN warehouses w ON w.id = sl.warehouse_id
+       WHERE p.is_active = 1
+         AND p.is_serialized = 0
+         AND p.quality_status != 'casat'
+         AND (p.accounting_category IN ('mijloc_fix', 'obiect_inventar') OR p.classification_code != '' OR p.depreciation_years > 0)
+       ORDER BY p.id ASC, w.code ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  for (const r of lotRows) {
+    const code = String(r.classification_code || '').trim();
+    const nom = code ? nomMap.get(code.toLowerCase()) : undefined;
+    const depYears = Number(r.depreciation_years || 0) || (nom ? nom.default_years : 0);
+    const pifDate = String(r.commissioning_date || '').trim();
+    const qty = Number(r.quantity || 0);
+    const unitPrice = Number(r.unit_price || 0);
+    const invValue = Math.round(qty * unitPrice * 100) / 100;
+    const metrics = calcMetrics(pifDate, depYears, Number(r.norm_lifespan_months || 0), invValue);
+
+    items.push({
+      item_key: `lot-${r.product_id}-${r.warehouse_id}`,
+      source_type: 'lot',
+      product_id: Number(r.product_id),
+      serial_id: null,
+      product_name: String(r.product_name),
+      barcode: String(r.barcode || ''),
+      serial_number: '',
+      inventory_number: '',
+      warehouse_id: Number(r.warehouse_id),
+      warehouse_code: String(r.warehouse_code || ''),
+      warehouse_name: String(r.warehouse_name || ''),
+      person_name: '',
+      accounting_category: String(r.accounting_category || 'obiect_inventar'),
+      quality_status: String(r.quality_status || 'in_folosinta'),
+      classification_code: code,
+      nomenclature_name: nom ? nom.name : '',
+      group_no: nom ? nom.group_no : null,
+      min_years: nom ? nom.min_years : depYears,
+      max_years: nom ? nom.max_years : depYears,
+      source_norm: nom ? nom.source_norm : depYears > 0 ? 'Normă internă' : '',
+      depreciation_years: depYears,
+      total_months: metrics.totalMonths,
+      commissioning_date: pifDate,
+      depreciation_end_date: metrics.endDate,
+      months_elapsed: metrics.monthsElapsed,
+      months_remaining: metrics.monthsRemaining,
+      months_overdue: metrics.monthsOverdue,
+      depreciation_percent: metrics.percent,
+      quantity: qty,
+      unit: String(r.unit || 'buc'),
+      unit_price: unitPrice,
+      inventory_value: invValue,
+      monthly_depreciation: metrics.monthlyDep,
+      accumulated_depreciation: metrics.accumulatedDep,
+      remaining_value: metrics.remainingVal,
+      status: metrics.status,
+      has_open_disposal: openProductSet.has(Number(r.product_id)),
+    });
+  }
+
+  // Filtre
+  let filtered = items;
+  if (params.warehouseId) {
+    filtered = filtered.filter((i) => i.warehouse_id === params.warehouseId);
+  }
+  if (params.groupNo && [1, 2, 3, 4].includes(params.groupNo)) {
+    filtered = filtered.filter((i) => i.group_no === params.groupNo);
+  }
+  if (params.statusFilter && params.statusFilter !== 'all') {
+    filtered = filtered.filter((i) => i.status === params.statusFilter);
+  }
+  if (params.search && params.search.trim()) {
+    const q = params.search.trim().toLowerCase();
+    filtered = filtered.filter(
+      (i) =>
+        i.product_name.toLowerCase().includes(q) ||
+        i.barcode.toLowerCase().includes(q) ||
+        i.serial_number.toLowerCase().includes(q) ||
+        i.inventory_number.toLowerCase().includes(q) ||
+        i.classification_code.toLowerCase().includes(q) ||
+        i.nomenclature_name.toLowerCase().includes(q) ||
+        i.warehouse_name.toLowerCase().includes(q)
+    );
+  }
+
+  const rank: Record<string, number> = {
+    eligibil_casare: 0,
+    aproape_amortizat: 1,
+    in_amortizare: 2,
+    neincadrat: 3,
+  };
+  filtered.sort((a, b) => rank[a.status] - rank[b.status] || b.months_overdue - a.months_overdue);
+
+  const summary = {
+    total_items: filtered.length,
+    eligible_count: filtered.filter((i) => i.status === 'eligibil_casare').length,
+    eligible_value: Math.round(
+      filtered.filter((i) => i.status === 'eligibil_casare').reduce((s, i) => s + i.inventory_value, 0) * 100
+    ) / 100,
+    expiring_soon_count: filtered.filter((i) => i.status === 'aproape_amortizat').length,
+    in_progress_count: filtered.filter((i) => i.status === 'in_amortizare').length,
+    unclassified_count: filtered.filter((i) => i.status === 'neincadrat').length,
+    total_inventory_value: Math.round(filtered.reduce((s, i) => s + i.inventory_value, 0) * 100) / 100,
+    total_accumulated_depreciation: Math.round(
+      filtered.reduce((s, i) => s + i.accumulated_depreciation, 0) * 100
+    ) / 100,
+    total_remaining_value: Math.round(filtered.reduce((s, i) => s + i.remaining_value, 0) * 100) / 100,
+  };
+
+  return { as_of_date: asOfStr, summary, items: filtered };
+}
+
+router.get('/amortization/casare', authenticate, (req: Request, res: Response) => {
+  const asOf = typeof req.query.as_of_date === 'string' ? req.query.as_of_date : new Date().toISOString().slice(0, 10);
+  const warehouseId = req.query.warehouse_id ? Number(req.query.warehouse_id) : null;
+  const groupNo = req.query.group ? Number(req.query.group) : null;
+  const statusFilter = typeof req.query.status === 'string' ? req.query.status : 'all';
+  const search = typeof req.query.search === 'string' ? req.query.search : '';
+
+  const report = computeLinearAmortization({
+    asOfDateStr: asOf,
+    warehouseId,
+    groupNo,
+    statusFilter,
+    search,
+  });
+  res.json({ ...report, settings: getAllSettings() });
+});
+
+router.get('/amortization/casare/excel', authenticate, async (req: Request, res: Response) => {
+  const asOf = typeof req.query.as_of_date === 'string' ? req.query.as_of_date : new Date().toISOString().slice(0, 10);
+  const warehouseId = req.query.warehouse_id ? Number(req.query.warehouse_id) : null;
+  const groupNo = req.query.group ? Number(req.query.group) : null;
+  const statusFilter = typeof req.query.status === 'string' ? req.query.status : 'eligibil_casare';
+
+  const report = computeLinearAmortization({
+    asOfDateStr: asOf,
+    warehouseId,
+    groupNo,
+    statusFilter,
+  });
+  const settings = getAllSettings();
+  const echelon = settings.doc_header_echelon || 'MINISTERUL APĂRĂRII NAȚIONALE';
+  const instName = settings.institution_name || 'Unitate Militară';
+  const commander = settings.doc_commander_name || '....................................';
+  const logisticsChief = settings.doc_logistics_chief || '....................................';
+  const chiefAccountant = settings.doc_chief_accountant || '....................................';
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'StocGest v2.1.0';
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet('Situatie Casare Amortizate', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+  const fontBase = { name: 'Times New Roman', size: 10 };
+  const fontBold = { name: 'Times New Roman', size: 10, bold: true };
+  const fontTitle = { name: 'Times New Roman', size: 13, bold: true };
+  const thinBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin' },
+    left: { style: 'thin' },
+    bottom: { style: 'thin' },
+    right: { style: 'thin' },
+  };
+
+  ws.columns = [
+    { width: 6 },
+    { width: 30 },
+    { width: 16 },
+    { width: 15 },
+    { width: 11 },
+    { width: 26 },
+    { width: 12 },
+    { width: 10 },
+    { width: 12 },
+    { width: 9 },
+    { width: 14 },
+    { width: 14 },
+    { width: 13 },
+    { width: 16 },
+  ];
+
+  ws.mergeCells('A1:G1');
+  ws.getCell('A1').value = echelon;
+  ws.getCell('A1').font = fontBold;
+  ws.mergeCells('A2:G2');
+  ws.getCell('A2').value = instName;
+  ws.getCell('A2').font = fontBold;
+
+  ws.mergeCells('K1:N1');
+  ws.getCell('K1').value = 'APROB,';
+  ws.getCell('K1').font = fontBold;
+  ws.getCell('K1').alignment = { horizontal: 'center' };
+  ws.mergeCells('K2:N2');
+  ws.getCell('K2').value = settings.doc_commander_title || 'Comandantul unității';
+  ws.getCell('K2').font = fontBase;
+  ws.getCell('K2').alignment = { horizontal: 'center' };
+  ws.mergeCells('K3:N3');
+  ws.getCell('K3').value = commander;
+  ws.getCell('K3').font = fontBold;
+  ws.getCell('K3').alignment = { horizontal: 'center' };
+
+  ws.mergeCells('A5:N5');
+  ws.getCell('A5').value = 'SITUAȚIA ECHIPAMENTELOR ȘI MIJLOACELOR FIXE CE POT FI CASATE';
+  ws.getCell('A5').font = fontTitle;
+  ws.getCell('A5').alignment = { horizontal: 'center' };
+
+  ws.mergeCells('A6:N6');
+  ws.getCell('A6').value = `Calcul amortizare liniară la data de ${report.as_of_date} conform HG nr. 2139/2004, OG nr. 81/2003, M.92/2013 și M.207/2021`;
+  ws.getCell('A6').font = { name: 'Times New Roman', size: 10, italic: true };
+  ws.getCell('A6').alignment = { horizontal: 'center' };
+
+  const headers = [
+    'Nr. crt.',
+    'Denumire echipament / mijloc fix',
+    'Serie / Nr. inventar',
+    'Gestiune',
+    'Cod HG 2139',
+    'Încadrare nomenclator',
+    'Data PIF',
+    'DNF (ani)',
+    'Expirare DNF',
+    'Cant.',
+    'Valoare inventar (RON)',
+    'Amortizare cumulată (RON)',
+    'Valoare rămasă (RON)',
+    'Status casare',
+  ];
+
+  const headerRow = ws.getRow(8);
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = fontBold;
+    cell.border = thinBorder;
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
+  headerRow.height = 28;
+
+  const statusText: Record<string, string> = {
+    eligibil_casare: 'Eligibil casare (100%)',
+    aproape_amortizat: 'Expiră în <12 luni',
+    in_amortizare: 'În amortizare',
+    neincadrat: 'Neîncadrat',
+  };
+
+  let rowIdx = 9;
+  report.items.forEach((it, idx) => {
+    const r = ws.getRow(rowIdx);
+    const ident = [it.serial_number, it.inventory_number].filter(Boolean).join(' / ') || it.barcode;
+    r.values = [
+      idx + 1,
+      it.product_name,
+      ident,
+      it.warehouse_code ? `${it.warehouse_code} ${it.warehouse_name}` : 'Neasignat',
+      it.classification_code || '-',
+      it.nomenclature_name || it.source_norm || '-',
+      it.commissioning_date || '-',
+      it.depreciation_years || '-',
+      it.depreciation_end_date || '-',
+      it.quantity,
+      it.inventory_value,
+      it.accumulated_depreciation,
+      it.remaining_value,
+      statusText[it.status] || it.status,
+    ];
+    for (let c = 1; c <= 14; c++) {
+      const cell = r.getCell(c);
+      cell.font = fontBase;
+      cell.border = thinBorder;
+      if (c >= 11 && c <= 13) {
+        cell.numFmt = '#,##0.00';
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      } else {
+        cell.alignment = { horizontal: c === 2 || c === 6 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      }
+    }
+    rowIdx += 1;
+  });
+
+  const totalRow = ws.getRow(rowIdx);
+  totalRow.getCell(2).value = `TOTAL (${report.items.length} poziții)`;
+  totalRow.getCell(11).value = report.summary.total_inventory_value;
+  totalRow.getCell(12).value = report.summary.total_accumulated_depreciation;
+  totalRow.getCell(13).value = report.summary.total_remaining_value;
+  for (let c = 1; c <= 14; c++) {
+    const cell = totalRow.getCell(c);
+    cell.font = fontBold;
+    cell.border = thinBorder;
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+    if (c >= 11 && c <= 13) cell.numFmt = '#,##0.00';
+  }
+
+  rowIdx += 3;
+  ws.mergeCells(rowIdx, 1, rowIdx, 4);
+  ws.getCell(rowIdx, 1).value = `Șeful Structurii de logistică: ${logisticsChief}`;
+  ws.getCell(rowIdx, 1).font = fontBold;
+  ws.mergeCells(rowIdx, 6, rowIdx, 9);
+  ws.getCell(rowIdx, 6).value = `Contabil-șef: ${chiefAccountant}`;
+  ws.getCell(rowIdx, 6).font = fontBold;
+  ws.mergeCells(rowIdx, 11, rowIdx, 14);
+  ws.getCell(rowIdx, 11).value = 'Comisia de inventariere / casare';
+  ws.getCell(rowIdx, 11).font = fontBold;
+
+  // Foaia 2: Anexa Nomenclator oficial HG 2139/2004
+  const wsNom = wb.addWorksheet('Nomenclator HG 2139-2004');
+  wsNom.columns = [
+    { width: 10 },
+    { width: 14 },
+    { width: 58 },
+    { width: 14 },
+    { width: 14 },
+    { width: 14 },
+    { width: 18 },
+  ];
+  const nomHeader = wsNom.getRow(1);
+  ['Grupă', 'Cod', 'Denumire mijloc fix / echipament', 'DNF min (ani)', 'DNF max (ani)', 'Implicit (ani)', 'Act normativ'].forEach((h, i) => {
+    const c = nomHeader.getCell(i + 1);
+    c.value = h;
+    c.font = fontBold;
+    c.border = thinBorder;
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+  });
+  const allNom = db
+    .prepare('SELECT group_no, code, name, min_years, max_years, default_years, source_norm FROM depreciation_nomenclature ORDER BY group_no ASC, code ASC')
+    .all() as Array<{
+      group_no: number;
+      code: string;
+      name: string;
+      min_years: number;
+      max_years: number;
+      default_years: number;
+      source_norm: string;
+    }>;
+  allNom.forEach((n, idx) => {
+    const r = wsNom.getRow(idx + 2);
+    r.values = [n.group_no, n.code, n.name, n.min_years, n.max_years, n.default_years, n.source_norm];
+    for (let c = 1; c <= 7; c++) {
+      r.getCell(c).font = fontBase;
+      r.getCell(c).border = thinBorder;
+    }
+  });
+
+  const filename = `situatie_casare_amortizate_${report.as_of_date}.xlsx`;
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  await wb.xlsx.write(res);
+  res.end();
+});
+
+router.post(
+  '/amortization/propose-disposal',
+  authenticate,
+  requireRole('administrator', 'gestionar', 'contabil', 'comandant'),
+  async (req: Request, res: Response) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const reason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim()
+        : 'Durată normală de funcționare depășită (amortizare integrală 100% conform HG nr. 2139/2004 și OG nr. 81/2003).';
+
+    if (items.length === 0) {
+      res.status(400).json({ error: 'Selectați cel puțin un echipament pentru propunerea de casare.' });
+      return;
+    }
+
+    const year = new Date().getFullYear();
+    const createdIds: number[] = [];
+
+    const rawType = typeof req.body?.proposal_type === 'string' ? req.body.proposal_type : 'casare';
+    const proposalType = ['scoatere_functiune', 'declasare', 'casare'].includes(rawType) ? rawType : 'casare';
+
+    const ins = db.prepare(
+      `INSERT INTO disposal_proposals
+       (proposal_no, proposal_type, product_id, serial_unit_id, warehouse_id, quantity, unit_price, reason, approval_level, status, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'comandant_um', 'propus', ?)`
+    );
+    const prodPriceStmt = db.prepare('SELECT unit_price FROM products WHERE id = ?');
+
+    db.transaction(() => {
+      let seq = (db.prepare('SELECT COUNT(*) as c FROM disposal_proposals').get() as { c: number }).c;
+      for (const raw of items) {
+        const productId = Number(raw.product_id);
+        if (!productId) continue;
+        const serialId = raw.serial_id ? Number(raw.serial_id) : null;
+        const warehouseId = raw.warehouse_id ? Number(raw.warehouse_id) : null;
+        const quantity = Math.max(1, Number(raw.quantity || 1));
+        const prodRow = prodPriceStmt.get(productId) as { unit_price?: number } | undefined;
+        const unitPrice =
+          raw.unit_price !== undefined && Number(raw.unit_price) > 0
+            ? Number(raw.unit_price)
+            : raw.inventory_value !== undefined && Number(raw.inventory_value) > 0
+              ? Number(raw.inventory_value) / quantity
+              : Number(prodRow?.unit_price || 0);
+        const fullReason = raw.classification_code
+          ? `${reason} [Cod HG 2139/2004: ${raw.classification_code}, PIF: ${raw.commissioning_date || 'n/a'}]`
+          : reason;
+        seq += 1;
+        const propNo = `CAS-${year}-${String(seq).padStart(4, '0')}`;
+        const info = ins.run(
+          propNo,
+          proposalType,
+          productId,
+          serialId,
+          warehouseId,
+          quantity,
+          unitPrice,
+          fullReason,
+          req.user!.id
+        );
+        createdIds.push(Number(info.lastInsertRowid));
+      }
+    })();
+
+    if (createdIds.length > 0) {
+      await createNotificationForUsers({
+        roles: ['administrator', 'contabil', 'comandant'],
+        category: 'disposals_handovers',
+        severity: 'info',
+        title: `${createdIds.length} propuneri de casare generate (HG 2139/2004)`,
+        message: `${req.user!.full_name} a trimis ${createdIds.length} echipamente amortizate în fluxul de casare M.207/2021.`,
+        link: '/compliance',
+      });
+    }
+
+    res.status(201).json({
+      ok: true,
+      created_count: createdIds.length,
+      created_ids: createdIds,
+      message: `Au fost create ${createdIds.length} propuneri oficiale de casare (M.207/2021).`,
+    });
+  }
+);
 
 export default router;
